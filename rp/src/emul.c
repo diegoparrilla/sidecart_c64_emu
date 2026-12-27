@@ -195,6 +195,7 @@ static void emul_serviceRequests(void) {
   if (menuStatus != NULL) emul_showStatus(menuStatus);
 }
 
+#if defined(C64_PROFILE) && (C64_PROFILE != 0)
 // Core 1's time per frame in ms: the 6510, the CIAs, the VIC with the SID
 // (what is left), and the hand-over of the lines to core 0. A function of
 // its own: inside emul_updateOverlay its constants end up out of reach.
@@ -211,6 +212,7 @@ overlayTimesRow(const C64HostStats *st, char *row, size_t size) {
            (unsigned long)(t[2] / 10), (unsigned long)(t[2] % 10),
            (unsigned long)(t[3] / 10), (unsigned long)(t[3] % 10));
 }
+#endif
 
 static void emul_updateOverlay(void) {
   static bool shown = false;
@@ -237,7 +239,6 @@ static void emul_updateOverlay(void) {
   char row1[41];
   char row2[41];
   char row3[41];
-  char row4[41];
   snprintf(row0, sizeof(row0), "F%08lu PC%04X A%02X X%02X Y%02X S%02X",
            (unsigned long)st.frames, st.pc, st.a, st.x, st.y, st.sp);
   snprintf(row1, sizeof(row1), "OP %02X %02X %02X WORST%6luUS LOAD%u R%d",
@@ -261,12 +262,18 @@ static void emul_updateOverlay(void) {
   snprintf(row3, sizeof(row3), "FPS %lu.%lu CPU %lu%%%s",
            (unsigned long)(fps10 / 10), (unsigned long)(fps10 % 10),
            (unsigned long)load, c64host_isTurbo() ? " TURBO" : "");
+#if defined(C64_PROFILE) && (C64_PROFILE != 0)
+  char row4[41];
   overlayTimesRow(&st, row4, sizeof(row4));
   const char *const rows[] = {row0, row1, row2, row3, row4, statusMessage};
+#else
+  const char *const rows[] = {row0, row1, row2, row3, statusMessage};
+#endif
+  const int count = (int)(sizeof(rows) / sizeof(rows[0])) - 1;
   if (!c64input_overlayOn) {
-    c64video_setText(&rows[5], 1, -1);  // just the message
+    c64video_setText(&rows[count], 1, -1);  // just the message
   } else {
-    c64video_setText(rows, message ? 6 : 5, -1);
+    c64video_setText(rows, message ? count + 1 : count, -1);
   }
   shown = true;
 }

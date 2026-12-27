@@ -54,15 +54,14 @@ static uint32_t frameStartUs = 0;
 static uint32_t nextFrameUs = 0;  // when the next frame may start
 static volatile bool turbo = false;
 
-// Where core 1's time goes: the 6510 (cpu_clock, without the CIAs it
-// clocks), summed in clock cycles of core 1's SysTick, which counts down
-// from 2^24 - 1 at the system clock, and the CIAs, which c64cia sums. The
-// link sends cpu_clock's calls from vic.cpp here (--wrap in
-// CMakeLists.txt). The rest of a frame's busy time is the VIC, the SID and
-// the hand-over of the lines.
+// Where core 1's time goes (C64_PROFILE builds): the 6510 (cpu_clock,
+// without the CIAs it clocks), summed in clock cycles of core 1's SysTick,
+// which counts down from 2^24 - 1 at the system clock, and the CIAs, which
+// c64cia sums. The link sends cpu_clock's calls from vic.cpp here (--wrap
+// in CMakeLists.txt). The rest of a frame's busy time is the VIC, the SID
+// and the hand-over of the lines.
+#if defined(C64_PROFILE) && (C64_PROFILE != 0)
 static uint32_t cpuCycles = 0;
-static volatile uint32_t cpuWindowUs = 0;
-static volatile uint32_t ciaWindowUs = 0;
 
 extern "C" void __real__Z9cpu_clocki(int cycles);
 
@@ -73,6 +72,9 @@ extern "C" void __wrap__Z9cpu_clocki(int cycles) {
   cpuCycles +=
       ((start - systick_hw->cvr) & 0xFFFFFFu) - (c64cia_cycles - ciaBefore);
 }
+#endif
+static volatile uint32_t cpuWindowUs = 0;
+static volatile uint32_t ciaWindowUs = 0;
 
 // In turbo every second frame is not shown: the ST gets 50 a second, and
 // core 0 converts no more than usual.
@@ -153,9 +155,11 @@ extern "C" void emu_DrawVsync(void) {
     videoWindowUs = videoUs;
     videoUs = 0;
     uint32_t cyclesPerUs = clock_get_hz(clk_sys) / 1000000u;
+#if defined(C64_PROFILE) && (C64_PROFILE != 0)
     cpuWindowUs = cpuCycles / cyclesPerUs;
-    ciaWindowUs = c64cia_cycles / cyclesPerUs;
     cpuCycles = 0;
+#endif
+    ciaWindowUs = c64cia_cycles / cyclesPerUs;
     c64cia_cycles = 0;
   }
 

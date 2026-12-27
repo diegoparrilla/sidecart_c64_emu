@@ -23,7 +23,8 @@ DEV_UF2 = dist/$(DEV_UUID)-$(VERSION).uf2
 # The emulator needs 250 MHz; 1.15 V keeps it stable there.
 RP_CLOCK_KHZ ?= 250000
 RP_VOLTAGE ?= VREG_VOLTAGE_1_15
-export RP_CLOCK_KHZ RP_VOLTAGE C64_ROMS_IN_RAM
+# C64_PROFILE=1 adds core 1's time per frame to the overlay (keypad '(').
+export RP_CLOCK_KHZ RP_VOLTAGE C64_ROMS_IN_RAM C64_PROFILE
 
 ## Release build of the app itself: its UUID, the clock and voltage the
 ## emulator needs. release-build leaves dist/$(APP_UUID)-$(VERSION).uf2 and

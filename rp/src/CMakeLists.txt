@@ -237,6 +237,15 @@ if(DEFINED ENV{C64_ROMS_IN_RAM} AND "$ENV{C64_ROMS_IN_RAM}" STREQUAL "1")
     add_compile_definitions(C64_ROMS_IN_RAM=1)
     message(STATUS "C64 ROMs in RAM")
 endif()
+# C64_PROFILE=1 in the environment of build.sh adds a row to the overlay
+# (keypad '(') with core 1's time per frame for the 6510, the CIAs, the VIC
+# with the SID, and the hand-over of the lines. Timing every call of
+# cpu_clock costs some speed, so release builds leave it out.
+if(DEFINED ENV{C64_PROFILE} AND "$ENV{C64_PROFILE}" STREQUAL "1")
+    add_compile_definitions(C64_PROFILE=1)
+    target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z9cpu_clocki")
+    message(STATUS "C64 profile row in the overlay")
+endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     ${LINK_LIBRARIES}        # External or additional libraries passed as variables
@@ -453,8 +462,6 @@ target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--undefined=release_build_id")
 # .uf2 (byte-identical either way), and tools/dev/swd.py finds the cartridge
 # window, the build ID and its other addresses by symbol.
 target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--gc-sections")
-# c64host.cpp times the 6510 on core 1.
-target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z9cpu_clocki")
 # c64cia.cpp clocks the CIAs only when a timer can run out or a register is
 # used: the core's calls to clock, read, write and reset them go there.
 target_link_options(${PROJECT_NAME} PRIVATE
