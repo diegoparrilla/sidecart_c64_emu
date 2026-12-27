@@ -65,6 +65,35 @@
 # at once when the compare value changes to the current line. Games with
 # many splits per frame lost splits whenever a handler ran long (Lemmings'
 # sprite text showed the wrong rows).
+# Also in vic.cpp: sprites that a program moves while they are shown.
+# pico64 drew a sprite on every line from its Y on, for 21 lines (42 when
+# expanded), from whatever Y held at that line. A VIC starts a sprite when
+# the raster reaches its Y, and the sprite then runs its 21 lines whatever
+# Y is set to meanwhile; only then can a new Y start it again. Programs that
+# reuse sprites set the next Y early (Turbo OutRun sets its car's lower half
+# while the upper half is drawn), and the rest of the upper half vanished.
+# Each sprite now keeps the line it started on. A sprite turned off in
+# $D015 stops.
+# Also in vic.cpp: the length of a raster line. A PAL line is 63 cycles,
+# and a CIA timer counts all of them. pico64 gave the 240 lines it draws
+# 68 (1 + 6 cycles before the 40 of the display window, 5 after it, where
+# a VIC has 16 cycles from the line's start to the window and 2 after it),
+# and every line 3 cycles too few, those of sprites 0-2, whose accounting
+# MCUME had switched off: 68 and 60 cycles instead of 63. Timers ran about
+# 8 % ahead of the raster in the picture, and interrupts timed with them
+# came lines early. A line now has 63: the window starts at cycle 16, and
+# sprites 0-2 take their 3 cycles again. The 38-column mode added one more
+# cycle, and another with XSCROLL set; they are gone (Turbo OutRun's car
+# switched to its lower half's graphics 3 lines early).
+# Also in vic.cpp: the cycles sprites 3-7 take. pico64 sets 5 cycles a line
+# aside for them: the 6510 gets those the sprites leave, the CIAs all 5.
+# With more sprites shown the VIC takes more (2 a sprite, and 1 more), and
+# the CIAs got all of them, while the 6510 still got its full share of the
+# line: a line ran more than 63 cycles for the CIAs, and their timers ran
+# ahead of the raster. Turbo OutRun times its car's lower half with a CIA2
+# timer from line 1; with its sprites the NMI came 14 lines early, before
+# the upper half had started, and only the lower half showed. The cycles
+# past the 5 now come off the 6510's share, as on a C64.
 # Also in cpu.cpp: the 6510's reads at the program counter. Every byte,
 # opcodes included, went through a call into the PLA's map for its page;
 # opcodes and operands in plain RAM are now read directly (the map still
@@ -241,6 +270,46 @@ mcume_replace(
 mcume_replace(
     "      cpu.vic.intRasterLine = (cpu.vic.intRasterLine & 0x100) | value;\n"
     "      {\n        uint16_t oldCompare = cpu.vic.intRasterLine;\n        cpu.vic.intRasterLine = (cpu.vic.intRasterLine & 0x100) | value;\n        if (cpu.vic.intRasterLine != oldCompare && cpu.vic.rasterLine == cpu.vic.intRasterLine) cpu.vic.R[0x19] |= 1 | ((cpu.vic.R[0x1a] & 1) << 7); // compare met at once\n      }\n")
+
+# Sprites 3-7 past their 5 cycles: taken from the 6510, not added to the
+# line.
+mcume_replace(
+    "    int t = MAXCYCLESSPRITES3_7 - cpu.vic.spriteCycles3_7;\n    if (t > 0) cpu_clock(t);\n"
+    "    int t = MAXCYCLESSPRITES3_7 - cpu.vic.spriteCycles3_7;\n    if (t > 0) cpu_clock(t);\n    else { extern int cpu_clockCarry; cpu_clockCarry += t; } // the VIC's cycles come off the 6510's\n")
+
+# 63 cycles a line: 16 before the display window, 2 after it, and sprites
+# 0-2's 3 cycles.
+mcume_replace(
+    "  spl = &cpu.vic.spriteLine[24];\n  cpu_clock(6);\n"
+    "  spl = &cpu.vic.spriteLine[24];\n  cpu_clock(1); // with the 15 before: the display window starts at cycle 16\n")
+mcume_replace(
+    "\tcpu_clock(5);\n    fastFillLineNoSprites(p, pe + BORDER_RIGHT, cpu.vic.colors[0]);"
+    "\tcpu_clock(2);\n    fastFillLineNoSprites(p, pe + BORDER_RIGHT, cpu.vic.colors[0]);")
+mcume_replace(
+    "//Rechter Rand nach CSEL, im Textbereich\ncpu_clock(5);\n"
+    "//Rechter Rand nach CSEL, im Textbereich\ncpu_clock(2);\n")
+mcume_replace(
+    "#if 0\n  {\n    int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2;\n    if (t > 0) cpu_clock(t);\n    if (cpu.vic.spriteCycles0_2 > 0) cia_clockt(cpu.vic.spriteCycles0_2);\n  }\n#endif\n"
+    "#if 1\n  {\n    int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2;\n    if (t > 0) cpu_clock(t);\n    else { extern int cpu_clockCarry; cpu_clockCarry += t; } // the VIC's cycles come off the 6510's\n    if (cpu.vic.spriteCycles0_2 > 0) cia_clockt(cpu.vic.spriteCycles0_2);\n  }\n#endif\n")
+
+# The 38-column border and XSCROLL take no cycles of their own.
+mcume_replace(
+    "    if (!cpu.vic.CSEL) {\n      cpu_clock(1);\n      uint16_t sprite;\n"
+    "    if (!cpu.vic.CSEL) {\n      uint16_t sprite;\n")
+mcume_replace(
+    "  if (!cpu.vic.CSEL) {\n    cpu_clock(1);\n    uint16_t col = cpu.vic.colors[0];\n"
+    "  if (!cpu.vic.CSEL) {\n    uint16_t col = cpu.vic.colors[0];\n")
+
+# Sprites run their 21 (or 42) lines from the line their Y started them.
+mcume_replace(
+    "  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n"
+    "  // The line each sprite started on, for sprites being shown.\n  static uint16_t spriteStart[8];\n  static uint8_t spriteActive;\n  spriteActive &= cpu.vic.R[0x15];\n  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n")
+mcume_replace(
+    "        short y = cpu.vic.R[i * 2 + 1];\n\n        if ( (r >= y ) && //y-Position > Sprite-y ?\n             (((r < y + 21) && (~R17 & b )) || // ohne y-expansion\n              ((r < y + 2 * 21 ) && (R17 & b ))) ) //mit y-expansion\n        {\n"
+    "        short y = cpu.vic.R[i * 2 + 1];\n        int spriteRow = -1;\n        if (spriteActive & b) {\n          int since = r - spriteStart[i];\n          if (since < 0) since += LINECNT;\n          if (since < ((R17 & b) ? 2 * 21 : 21)) spriteRow = since;\n          else spriteActive &= ~b;\n        }\n        if (spriteRow < 0 && (r & 0xff) == y) {\n          spriteActive |= b;\n          spriteStart[i] = r;\n          spriteRow = 0;\n        }\n\n        if (spriteRow >= 0)\n        {\n")
+mcume_replace(
+    "          unsigned short lineOfSprite = r - y;\n"
+    "          unsigned short lineOfSprite = spriteRow;\n")
 
 # ECM + BMM: address bits 9 and 10 cleared in the C64 address, not the
 # pointer.
