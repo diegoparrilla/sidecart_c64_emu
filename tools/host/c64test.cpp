@@ -4,8 +4,8 @@
  * it: MCUME pico64's 6510, VIC, CIAs and PLA, patched by
  * rp/src/c64/patch_mcume.cmake, with rp/src/c64/c64machine.cpp, c64cia.cpp
  * and c64cart.c. Runs a number of frames as fast as it can and writes
- * pictures of all 240 lines the VIC renders (raster 31-270; the ST shows
- * 51-250). The SID is silent and there is no drive. Only for development:
+ * pictures of the 240 lines the VIC renders, raster 40-279, which the ST
+ * shows at 50 Hz. The SID is silent and there is no drive. Only for development:
  * the ROMs are MCUME's arrays (see build.sh), never part of this repo or
  * the firmware.
  *

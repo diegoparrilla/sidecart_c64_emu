@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Overscan, and VIC-II timing closer to a real C64.
+
+- The picture shows 240 raster lines (40-279) instead of 200: the ST opens
+  its bottom border, so sprites in the C64's top and bottom borders, such
+  as Turbo OutRun's speedometers, are visible.
+- Every raster line takes 63 cycles, sprites steal their cycles from the
+  6510, and a sprite runs its 21 (or 42) lines from where its Y started
+  it. Raster splits now land on the right line: Turbo OutRun's car is
+  whole.
+- The border lines are redrawn every frame, so nothing of the previous
+  game stays on screen after a cartridge change, and the F10 menu blanks
+  the lines above and below its text.
+
 ## v1.2.0 (2026-12-27) - testing
 
 Faster emulation.

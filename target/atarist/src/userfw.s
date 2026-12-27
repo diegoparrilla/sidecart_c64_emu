@@ -18,8 +18,19 @@
 ; carries a stamp newer than the frame number read before the pass, so it is
 ; copied again on that screen's next pass.
 ;
-; A full screen of changes takes about 19 ms to copy (25 frames/s on the
+; A full screen of changes takes about 23 ms to copy (25 frames/s on the
 ; ST); a few changed lines leave it at 50.
+;
+; The picture has 240 lines, C64 raster lines 40-279: the display area
+; (51-250) with 11 lines of border above it and 29 below, where games that
+; open the border draw sprites. At 50 Hz the viewer opens the ST's bottom
+; border for the 40 below the Shifter's 200: MFP Timer B, whose input
+; counts the lines the Shifter displays, interrupts at the end of line 198;
+; the handler waits for the end of line 199 and switches to 60 Hz for a
+; moment, so the Shifter misses the 50 Hz end of the picture and goes on.
+; Its screens carry ST_PAD_LINES blank lines more for what the Shifter shows
+; before the vertical blank. At 60 Hz the border stays and the viewer copies
+; lines VIDEO_FIRST_60 to VIDEO_FIRST_60+199, the display area.
 ;
 ; Keyboard and joystick: the viewer takes over the ACIA interrupt ($118)
 ; with a handler that keeps one bit per scancode. For its first second the
@@ -49,14 +60,24 @@
 ; frame, one per quarter, and keeps them in the cartridge window
 ; (rp/src/c64/c64sid.h). A routine in the VBL queue copies the four sets,
 ; writes the first into the YM2149 and starts MFP Timer A, whose interrupt
-; writes the other three about 5 ms apart and then stops the timer.
+; writes the other three about 5 ms apart and then stops the timer. Timer A
+; comes before Timer B in the MFP's order, so its handler ends its
+; interrupt at once and writes each register with interrupts off only for
+; that register: Timer B, which opens the bottom border, must not wait.
 
 	include inc/sidecart_layout.s
 	include inc/sidecart_macros.s
 	include inc/tos.s
 
+; Bottom border (see the top).
+OVS_HOLD_NOPS		equ 22		; 60 Hz this long (4 cycles each)
+OVS_WAIT_LOOPS		equ 320		; about 12 lines, then give up
+ST_PAD_LINES		equ 8		; blank lines below the 240
+VIDEO_FIRST_60		equ 11		; the first line shown at 60 Hz
+SHIFTER_LINES		equ 200		; lines the Shifter displays by itself
+
 ; Cartridge window layout, must match rp/src/c64/c64video.h.
-VIDEO_LINES		equ 200
+VIDEO_LINES		equ 240
 VIDEO_LINE_BYTES	equ 160
 VIDEO_SCREEN_SIZE	equ VIDEO_LINES*VIDEO_LINE_BYTES
 VIDEO_SCREEN_ADDR	equ APP_FREE_ADDR
@@ -77,10 +98,10 @@ BACK_VBLS		equ 10			; cartridge seen back this long: reset
 
 ; RAM block (Malloc): the viewer's state first (indexed accesses reach only
 ; 127 bytes), then the copy of the ACIA handler with its variables, then the
-; second screen, 256-byte aligned inside its span, then the copy of this
-; module that runs.
+; two screens, 256-byte aligned inside their span, then the copy of this
+; module that runs. TOS's screen has no room for the bottom border.
 ST_PALETTE_SAVE		equ 0				; 16 words, the desktop's palette
-ST_SCREENS		equ ST_PALETTE_SAVE+32		; 2 longs: screen 0 (TOS's), screen 1
+ST_SCREENS		equ ST_PALETTE_SAVE+32		; 2 longs: screen 0, screen 1
 ST_HELD			equ ST_SCREENS+8		; 2 words: frame number each screen holds
 ST_FULL			equ ST_HELD+4			; 2 words: not 0 = copy every line
 ST_BACK			equ ST_FULL+4			; word: 0 or 2, the screen being drawn
@@ -92,10 +113,18 @@ ST_START		equ ST_QUIT+2			; long: FRCLOCK at the start
 ST_CONTERM		equ ST_START+4			; byte: TOS's conterm
 ST_BOOT_ID		equ ST_CONTERM+2		; word: BOOT_ID_ADDR at the start
 ST_OLD_TIMER_A		equ ST_BOOT_ID+2		; long: TOS's Timer A vector
-ST_IRQ			equ ST_OLD_TIMER_A+4		; the handler's copy
+ST_TOS_SCREEN		equ ST_OLD_TIMER_A+4		; long: TOS's screen
+ST_OLD_TIMERB		equ ST_TOS_SCREEN+4		; long: TOS's Timer B vector
+ST_OLD_IERA		equ ST_OLD_TIMERB+4		; byte: MFP IERA at the start
+ST_OLD_IMRA		equ ST_OLD_IERA+1		; byte: MFP IMRA at the start
+ST_OVS			equ ST_OLD_IMRA+1		; word: not 0 = Timer B is ours
+ST_SOURCE		equ ST_OVS+2			; word: first line's offset in the window
+ST_LINES		equ ST_SOURCE+2			; word: lines to copy, minus 1
+ST_IRQ			equ ST_LINES+2			; the handler's copy
 ST_IRQ_VARS		equ ST_IRQ+(irq_vars-irq_start)
 ST_SCREEN_SPAN		equ ST_IRQ+(irq_end-irq_start)
-ST_CODE			equ ST_SCREEN_SPAN+VIDEO_SCREEN_SIZE+256
+ST_SCREEN_BYTES		equ VIDEO_SCREEN_SIZE+ST_PAD_LINES*VIDEO_LINE_BYTES
+ST_CODE			equ ST_SCREEN_SPAN+2*ST_SCREEN_BYTES+512
 RAM_BUFFER_SIZE		equ ST_CODE+(userfw_end-userfw)
 
 ; The handler's variables (offsets from irq_vars).
@@ -140,6 +169,12 @@ FRCLOCK			equ $466		; VBL counter
 VIDEO_BASE_HI		equ $ffff8201
 VIDEO_BASE_MID		equ $ffff8203
 PALETTE_REGS		equ $ffff8240
+SYNC_MODE		equ $ffff820a		; bit 1: 50 Hz
+VIDEO_COUNT_LOW		equ $ffff8209		; video counter, low byte
+TIMERB_VECTOR		equ $120
+TIMERC_VECTOR		equ $114
+MFP_TBCR		equ $fffffa1b
+MFP_TBDR		equ $fffffa21
 
 	section text
 
@@ -184,14 +219,37 @@ userfw:
 	jmp	(a0)
 .in_ram:
 	move.w	BOOT_ID_ADDR, ST_BOOT_ID(a4)
+	move.l	d6, ST_TOS_SCREEN(a4)
 	move.l	a4, d0
-	move.l	d6, ST_SCREENS(a4)
 	add.l	#ST_SCREEN_SPAN+255, d0
 	clr.b	d0
+	move.l	d0, ST_SCREENS(a4)
+	add.l	#ST_SCREEN_BYTES+255, d0
+	clr.b	d0
 	move.l	d0, ST_SCREENS+4(a4)
+	; The blank lines below the picture, in both screens.
+	moveq	#4, d1
+.pad:
+	move.l	ST_SCREENS(a4,d1.w), a0
+	add.l	#VIDEO_SCREEN_SIZE, a0
+	move.w	#ST_PAD_LINES*VIDEO_LINE_BYTES/4-1, d0
+.pad_long:
+	clr.l	(a0)+
+	dbra	d0, .pad_long
+	subq.w	#4, d1
+	bpl.s	.pad
+	; All lines at 50 Hz, the display area at 60 Hz (see the top).
+	clr.w	ST_OVS(a4)		; Timer B is TOS's until ovs_start
+	clr.w	ST_SOURCE(a4)
+	move.w	#VIDEO_LINES-1, ST_LINES(a4)
+	btst	#1, SYNC_MODE.w
+	bne.s	.lines_set
+	move.w	#VIDEO_FIRST_60*VIDEO_LINE_BYTES, ST_SOURCE(a4)
+	move.w	#SHIFTER_LINES-1, ST_LINES(a4)
+.lines_set:
 	move.w	#1, ST_FULL(a4)
 	move.w	#1, ST_FULL+2(a4)
-	move.w	#2, ST_BACK(a4)		; draw into screen 1 while TOS's is shown
+	move.w	#2, ST_BACK(a4)		; draw into screen 1 first
 	move.w	MENU_QUIT_ADDR, ST_QUIT(a4)
 
 	; Save the desktop's palette (Setcolor with -1 reads an entry).
@@ -259,6 +317,7 @@ userfw:
 	move.l	a0, ST_VBL_SLOT(a4)
 	lea	ym_vbl(pc), a1
 	move.l	a1, (a0)
+	bsr	ovs_start		; the bottom border needs the VBL routine
 .no_vbl:
 
 .frame:
@@ -271,7 +330,12 @@ userfw:
 	move.l	ST_SCREENS(a4,d0.w), a1
 	lea	VIDEO_SCREEN_ADDR, a0
 	lea	VIDEO_STAMPS_ADDR, a2
-	move.w	#VIDEO_LINES-1, d3
+	moveq	#0, d3
+	move.w	ST_SOURCE(a4), d3
+	add.w	d3, a0
+	divu	#VIDEO_LINE_BYTES/2, d3	; the line's stamp
+	add.w	d3, a2
+	move.w	ST_LINES(a4), d3
 	move.l	a4, -(sp)		; copy_line uses a4
 	tst.w	d4
 	bne.s	.full
@@ -345,6 +409,7 @@ userfw:
 	move.l	d0, a0
 	clr.l	(a0)
 .no_vbl_slot:
+	bsr	ovs_stop
 	move.w	sr, -(sp)
 	move.w	#$2700, sr
 	bsr	timer_a_off
@@ -352,7 +417,7 @@ userfw:
 	move.b	ST_CONTERM(a4), CONTERM.w
 	move.w	(sp)+, sr
 	bsr	ym_silence
-	move.l	ST_SCREENS(a4), d0
+	move.l	ST_TOS_SCREEN(a4), d0
 	bsr	set_screen
 	pea	ST_PALETTE_SAVE(a4)
 	move.w	#XB_Setpalette, -(sp)
@@ -378,6 +443,7 @@ rp_restarted:
 	move.l	d0, a0
 	clr.l	(a0)
 .no_vbl:
+	bsr	ovs_stop
 	move.w	sr, -(sp)
 	move.w	#$2700, sr
 	bsr	timer_a_off
@@ -410,6 +476,7 @@ rp_restarted:
 ; queue. Timer A is stopped and its pending interrupt dropped first, so its
 ; interrupt cannot run while the sets are copied.
 ym_vbl:
+	bsr	ovs_vbl
 	clr.b	MFP_TACR.w
 	bclr	#TIMER_A_BIT, MFP_IPRA.w
 	lea	SOUND_YM_ADDR, a0
@@ -429,8 +496,13 @@ ym_vbl:
 	rts
 
 ; Timer A interrupt: the next set into the YM2149; after the last one, stop
-; the timer. TOS runs the MFP in software end-of-interrupt mode.
+; the timer. TOS runs the MFP in software end-of-interrupt mode, in which
+; Timer A's in-service bit holds Timer B back: it is cleared first, and the
+; IPL lowered to 5, so Timer B can interrupt the rest (see the top). The
+; next Timer A interrupt is 5 ms away.
 ym_timer:
+	bclr	#TIMER_A_BIT, MFP_ISRA.w
+	move.w	#$2500, sr
 	movem.l	d0-d3/a0-a2, -(sp)
 	lea	ym_next(pc), a2
 	move.l	(a2), a0
@@ -441,21 +513,21 @@ ym_timer:
 	bne.s	.more
 	clr.b	MFP_TACR.w
 .more:
-	bclr	#TIMER_A_BIT, MFP_ISRA.w
 	movem.l	(sp)+, d0-d3/a0-a2
 	rte
 
 ; YM2149 registers 0-10 from a0 into the chip; a0 ends on register 11.
 ; Register 7 keeps the chip's I/O port direction bits (6, 7); registers 14
 ; and 15 (floppy, printer) are not touched. Interrupts are off while it
-; selects and writes, since TOS's interrupt code selects registers too
-; (port A: floppy). Destroys d0-d3, a1.
+; selects and writes a register, since TOS's interrupt code selects
+; registers too (port A: floppy), and on between registers (Timer B, see
+; the top). Destroys d0-d3, a1.
 ym_write:
 	lea	YM_SELECT.w, a1
 	moveq	#0, d0
+.reg:
 	move.w	sr, d2
 	or.w	#$0700, sr
-.reg:
 	move.b	d0, (a1)
 	move.b	(a0)+, d1
 	cmp.b	#7, d0
@@ -466,10 +538,10 @@ ym_write:
 	or.b	d3, d1
 .write:
 	move.b	d1, 2(a1)
+	move.w	d2, sr
 	addq.b	#1, d0
 	cmp.b	#11, d0
 	bne.s	.reg
-	move.w	d2, sr
 	rts
 
 ; Interrupts off: stop Timer A and give its vector back to TOS.
@@ -547,8 +619,10 @@ wait_vbl:
 ; in rp/src/c64/c64input.h); the mouse buttons in a mouse packet's header,
 ; where the joystick port's fire button arrives, go to scancode bit 0;
 ; other packet bytes are skipped. MIDI bytes are
-; dropped. TOS runs the MFP in software end-of-interrupt mode. While
-; V_PASS is set, TOS's handler takes the interrupt instead.
+; dropped. TOS runs the MFP in software end-of-interrupt mode, so the
+; ACIA's in-service bit keeps the handler from being entered again; at
+; IPL 5 Timer B, which opens the bottom border, can still interrupt it.
+; While V_PASS is set, TOS's handler takes the interrupt instead.
 irq_start:
 	move.l	a0, -(sp)
 	lea	irq_vars(pc), a0
@@ -560,6 +634,7 @@ irq_start:
 	rts				; on to TOS's handler, which returns with rte
 .own:
 	move.l	(sp)+, a0
+	move.w	#$2500, sr		; Timer B may interrupt this
 	movem.l	d0-d2/a0, -(sp)
 	lea	irq_vars(pc), a0
 .next:
@@ -650,6 +725,125 @@ irq_vars:
 	ds.b	V_SIZE
 irq_end:
 
+; Take Timer B (its input counts the lines the Shifter displays), if the ST
+; runs at 50 Hz; the VBL routine starts it each frame. Destroys d0, a0.
+ovs_start:
+	btst	#1, SYNC_MODE.w
+	beq.s	.done
+	move.w	sr, -(sp)
+	move.w	#$2700, sr
+	clr.b	MFP_TBCR.w
+	move.l	TIMERB_VECTOR.w, ST_OLD_TIMERB(a4)
+	move.b	MFP_IERA.w, ST_OLD_IERA(a4)
+	move.b	MFP_IMRA.w, ST_OLD_IMRA(a4)
+	lea	ovs_timerb(pc), a0
+	move.l	a0, TIMERB_VECTOR.w
+	lea	ovs_old_timerc(pc), a0
+	move.l	TIMERC_VECTOR.w, (a0)
+	lea	ovs_timerc(pc), a0
+	move.l	a0, TIMERC_VECTOR.w
+	bset	#0, MFP_IERA.w
+	bset	#0, MFP_IMRA.w
+	st	ST_OVS(a4)
+	lea	ovs_on(pc), a0
+	st	(a0)
+	move.w	(sp)+, sr
+.done:
+	rts
+
+; Give Timer B back to TOS. Destroys d0, a0.
+ovs_stop:
+	tst.b	ST_OVS(a4)
+	beq.s	.done
+	move.w	sr, -(sp)
+	move.w	#$2700, sr
+	lea	ovs_on(pc), a0
+	sf	(a0)
+	clr.b	MFP_TBCR.w
+	bclr	#0, MFP_IERA.w
+	bclr	#0, MFP_IMRA.w
+	move.b	#$fe, MFP_IPRA.w
+	move.b	ST_OLD_IERA(a4), d0
+	and.b	#1, d0
+	or.b	d0, MFP_IERA.w
+	move.b	ST_OLD_IMRA(a4), d0
+	and.b	#1, d0
+	or.b	d0, MFP_IMRA.w
+	move.l	ST_OLD_TIMERB(a4), TIMERB_VECTOR.w
+	move.l	ovs_old_timerc(pc), TIMERC_VECTOR.w
+	sf	ST_OVS(a4)
+	move.w	(sp)+, sr
+.done:
+	rts
+
+; From the VBL routine: Timer B armed for the end of line 198. TOS saves
+; all registers.
+ovs_vbl:
+	move.w	ovs_on(pc), d0
+	beq.s	.done
+	clr.b	MFP_TBCR.w
+	move.b	#SHIFTER_LINES-1, MFP_TBDR.w
+	move.b	#8, MFP_TBCR.w		; event count mode
+.done:
+	rts
+
+; Timer B, at the end of line 198. Wait for the end of line 199, then
+; switch to 60 Hz for a moment: the 50 Hz end of the picture is not seen
+; and the Shifter goes on into the bottom border. The 60 Hz must last past
+; about cycle 500 of the line, where the Shifter looks for the end (measured
+; on the Atari 800XL emulator's viewer: 12 NOPs left the border closed in
+; many frames, 26 in none), and must be over before the next line starts,
+; at 60 Hz about cycle 52 (36 on an STE): that line would be fetched 2
+; bytes longer, and the Shifter, which counts the words of the four
+; bitplanes, could stay one word off from then on: shifted objects in wrong
+; colours. By the cycle count, 22 NOPs go back to 50 Hz at cycle 4 to 24 of
+; the next line.
+; The screens start on 256-byte boundaries and line 199 ends at offset
+; $7D00 (200 * 160); from the end of line 198 on, that is the first time
+; the video counter's low byte is 0 (it stands still in the border to the
+; right of each line). A single byte cannot be read torn, and the base
+; register need not be known (it may already hold the next screen). A
+; handler that never sees it leaves the border closed this frame. So does
+; one that finds it 0 at once: another interrupt held it up past the end of
+; line 199, and how far is unknown, so its 60 Hz could reach the next line.
+ovs_timerb:
+	move.w	#$2700, sr
+	movem.l	d0/a0, -(sp)
+	clr.b	MFP_TBCR.w		; armed again at the next VBL
+	lea	VIDEO_COUNT_LOW.w, a0
+	move.w	#OVS_WAIT_LOOPS, d0
+	tst.b	(a0)
+	beq.s	.missed			; too late
+.wait:
+	tst.b	(a0)
+	dbeq	d0, .wait
+	bne.s	.missed
+	move.b	#0, SYNC_MODE.w
+	rept OVS_HOLD_NOPS
+	nop
+	endr
+	move.b	#2, SYNC_MODE.w
+.missed:
+	movem.l	(sp)+, d0/a0
+	move.b	#$fe, MFP_ISRA.w
+	rte
+
+ovs_on:
+	dc.w	0			; not 0 = the VBL routine arms Timer B
+
+; Timer C, TOS's 200 Hz clock, while Timer B is ours. TOS's handler runs at
+; IPL 6 throughout, every fourth tick for long (GEM's timer, sound, key
+; repeat), and held Timer B up: the ST's 50.05 Hz against those 50 Hz put
+; that tick on line 199 about every 19 s, and the border stayed closed for
+; a frame. At IPL 5 Timer B, above Timer C in the MFP's order, interrupts
+; it; Timer C itself stays blocked by its in-service bit until TOS clears it.
+ovs_timerc:
+	move.w	#$2500, sr
+	move.l	ovs_old_timerc(pc), -(sp)
+	rts
+ovs_old_timerc:
+	dc.l	0
+
 ; Wait for a key; ASCII code in d0.b.
 wait_key:
 	move.w	#CON, -(sp)
@@ -662,7 +856,7 @@ msg_wrong_rez:
 	dc.b	27,"E","C64: bitte in niedriger Aufloesung",13,10
 	dc.b	"(320x200) starten. Taste druecken.",13,10,0
 msg_no_mem:
-	dc.b	27,"E","C64: kein Speicher (35 KB).",13,10
+	dc.b	27,"E","C64: kein Speicher (83 KB).",13,10
 	dc.b	"Taste druecken.",13,10,0
 msg_cls:
 	dc.b	27,"E",0

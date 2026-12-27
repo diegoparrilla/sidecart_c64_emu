@@ -56,9 +56,12 @@ static uint16_t renderingFrame;
 #define C64VIDEO_LINE_PIXELS 320
 #define C64VIDEO_POST_FRAME_END 0x80000000u
 static uint16_t slotPixels[C64VIDEO_SLOTS][C64VIDEO_LINE_PIXELS];
-// Text drawn over the picture (c64video_setText) covers the top textLines
-// lines; the converter leaves them alone.
+// Text drawn over the picture (c64video_setText) covers textLines lines from
+// C64VIDEO_FIRST_DISPLAY_LINE on; the converter leaves them alone.
 static volatile int textLines;
+// A full screen of text (the F10 menu) blanks the overscan lines above and
+// below it too, and the converter leaves every line alone.
+static volatile bool textCoversAll;
 extern const unsigned char rom_characters[4096];  // MCUME's character ROM
 static volatile bool slotBusy[C64VIDEO_SLOTS];
 static unsigned nextSlot;  // core 1 only
@@ -98,7 +101,11 @@ void c64video_init(void) {
 
 static void __not_in_flash_func(convertLine)(int line,
                                              const uint16_t *pixels) {
-  if (line < textLines) return;
+  if (textCoversAll) return;
+  if (line >= C64VIDEO_FIRST_DISPLAY_LINE &&
+      line < C64VIDEO_FIRST_DISPLAY_LINE + textLines) {
+    return;
+  }
   volatile uint16_t *dst =
       WINDOW_WORDS(C64VIDEO_SCREEN_OFFSET + line * C64VIDEO_LINE_BYTES);
   uint16_t changed = 0;
@@ -150,18 +157,29 @@ void c64video_setText(const char *const rows[], int count, int invertRow) {
   if (rows == NULL || count <= 0) {
     // The converter redraws the lines, and stamps them since they differ.
     textLines = 0;
+    textCoversAll = false;
     return;
   }
-  if (count > C64VIDEO_LINES / 8) count = C64VIDEO_LINES / 8;
+  if (count > C64VIDEO_TEXT_ROWS) count = C64VIDEO_TEXT_ROWS;
   textLines = count * 8;
   volatile uint16_t *stamps = WINDOW_WORDS(C64VIDEO_STAMPS_OFFSET);
   uint32_t irq = save_and_disable_interrupts();
+  textCoversAll = (count == C64VIDEO_TEXT_ROWS);
+  if (textCoversAll) {
+    for (int line = 0; line < C64VIDEO_LINES; line++) {
+      if (line == C64VIDEO_FIRST_DISPLAY_LINE) line += textLines;
+      volatile uint16_t *dst =
+          WINDOW_WORDS(C64VIDEO_SCREEN_OFFSET + line * C64VIDEO_LINE_BYTES);
+      for (int word = 0; word < C64VIDEO_LINE_BYTES / 2; word++) dst[word] = 0;
+      stamps[line] = renderingFrame;
+    }
+  }
   for (int row = 0; row < count; row++) {
     const char *text = rows[row] ? rows[row] : "";
     size_t len = strlen(text);
     uint8_t invert = (row == invertRow) ? 0xFF : 0x00;
     for (int y = 0; y < 8; y++) {
-      int line = row * 8 + y;
+      int line = C64VIDEO_FIRST_DISPLAY_LINE + row * 8 + y;
       volatile uint16_t *dst =
           WINDOW_WORDS(C64VIDEO_SCREEN_OFFSET + line * C64VIDEO_LINE_BYTES);
       for (int group = 0; group < 20; group++) {

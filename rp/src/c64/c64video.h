@@ -7,10 +7,12 @@
  * Layout in the cartridge window (offsets from __rom_in_ram_start__, the ST
  * sees them at $FA0000 + offset; mirrored in target/atarist/src/userfw.s):
  *
- *   SCREEN   32000 B  the C64 display area (320x200) as an ST low-res screen
+ *   SCREEN   38400 B  the C64 picture (320x240: raster lines 40-279, the
+ *                     display area 51-250 from line 11) as an ST low-res
+ *                     screen
  *   FRAME        2 B  number of the last finished frame (counts up, wraps)
  *   PALETTE     32 B  the 16 ST palette words for the screen
- *   STAMPS     400 B  per line: number of the frame that last changed it
+ *   STAMPS     480 B  per line: number of the frame that last changed it
  *
  * The ST never writes back. It keeps, per screen buffer of its own, the FRAME
  * value it last copied, and copies a line again when (int16_t)(stamp -
@@ -30,7 +32,12 @@
 // The offsets build on CHANDLER_APP_FREE_OFFSET (chandler.h). chandler.h is
 // C only, so it is not included here, where c64host.cpp (C++) includes this.
 
-#define C64VIDEO_LINES 200
+#define C64VIDEO_LINES 240
+// The display area's first line. The ST shows all 240 lines at 50 Hz (with
+// its bottom border open) and the 200 from here at 60 Hz; text drawn over
+// the picture starts here, so it is whole at both rates.
+#define C64VIDEO_FIRST_DISPLAY_LINE 11
+#define C64VIDEO_TEXT_ROWS 25
 #define C64VIDEO_LINE_BYTES 160
 #define C64VIDEO_SCREEN_SIZE (C64VIDEO_LINES * C64VIDEO_LINE_BYTES)
 
@@ -52,13 +59,13 @@ void c64video_init(void);
 // interrupt. Call after core 1 has been launched (the launch uses the FIFO).
 void c64video_startConverter(void);
 
-// Core 1: one line of the C64 display area (0..199), 320 pixels, each a C64
+// Core 1: one line of the C64 picture (0..239), 320 pixels, each a C64
 // colour index 0..15. Copies the line and returns; waits only while all
 // slots are still being converted.
 void c64video_line(int line, const uint16_t *pixels);
 
-// Core 0: draw count rows of text (up to 25, 40 characters each) over the
-// top of the picture, row invertRow in reverse video (-1: none), or with
+// Core 0: draw count rows of text (up to C64VIDEO_TEXT_ROWS, 40 characters
+// each) over the picture from C64VIDEO_FIRST_DISPLAY_LINE on, row invertRow in reverse video (-1: none), or with
 // NULL remove them. Drawn from core 0, so it shows even when core 1 has
 // stopped; the converter leaves those lines alone until it is removed.
 void c64video_setText(const char *const rows[], int count, int invertRow);

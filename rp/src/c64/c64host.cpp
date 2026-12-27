@@ -104,17 +104,16 @@ extern "C" unsigned int emu_FileSize(const char *filepath) {
   return 0;
 }
 
-// The VIC renders 240 lines of 320 pixels: 20 border lines, the 200 lines of
-// the display area, 20 border lines. The palette holds the indices 0..15
-// (see core1Main), so the pixels are C64 colour indices. Only the display
-// area goes to the ST; the ST's own border shows the C64 border colour.
-#define C64HOST_TOP_BORDER_LINES 20
+// The VIC renders 240 lines of 320 pixels, raster lines 40-279 (patched in
+// patch_mcume.cmake): 11 border lines, the 200 lines of the display area, 29
+// border lines. The palette holds the indices 0..15 (see core1Main), so the
+// pixels are C64 colour indices. All of them go to the ST.
 
 extern "C" void emu_DrawLine16(unsigned short *VBuf, int width, int height,
                                int line) {
   (void)width;
   (void)height;
-  int displayLine = line - C64HOST_TOP_BORDER_LINES;
+  int displayLine = line;
   if (displayLine >= 0 && displayLine < C64VIDEO_LINES && !frameHidden()) {
     uint32_t start = time_us_32();
     core1Where = C64HOST_WHERE_VIDEO;

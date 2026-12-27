@@ -94,6 +94,14 @@
 # timer from line 1; with its sprites the NMI came 14 lines early, before
 # the upper half had started, and only the lower half showed. The cycles
 # past the 5 now come off the 6510's share, as on a C64.
+# Also in vic.cpp: the lines it draws. pico64 drew raster lines 31-270, 20
+# above and below the display area; it now draws 40-279, 11 above and 29
+# below, where games that open the bottom border put their sprites (Turbo
+# OutRun's speedometers end on line 279).
+# Lines wholly in the border were filled with the border colour but never
+# handed to emu_DrawLine16; outside the display area they kept whatever was
+# drawn there last (black after a reset, another game's sprites). They are
+# handed on now.
 # Also in cpu.cpp: the 6510's reads at the program counter. Every byte,
 # opcodes included, went through a call into the PLA's map for its page;
 # opcodes and operands in plain RAM are now read directly (the map still
@@ -299,6 +307,16 @@ mcume_replace(
 mcume_replace(
     "  if (!cpu.vic.CSEL) {\n    cpu_clock(1);\n    uint16_t col = cpu.vic.colors[0];\n"
     "  if (!cpu.vic.CSEL) {\n    uint16_t col = cpu.vic.colors[0];\n")
+
+# Raster lines 40-279 drawn.
+mcume_replace(
+    "#define FIRSTDISPLAYLINE      (  51 - BORDER )\n#define LASTDISPLAYLINE       ( 250 + BORDER )\n"
+    "#define FIRSTDISPLAYLINE      ( 40 )\n#define LASTDISPLAYLINE       ( 279 )\n")
+
+# Border lines go out too.
+mcume_replace(
+    "\tcpu_clock(2);\n    fastFillLineNoSprites(p, pe + BORDER_RIGHT, cpu.vic.colors[0]);\n    goto noDisplayIncRC ;"
+    "\tcpu_clock(2);\n    fastFillLineNoSprites(p, pe + BORDER_RIGHT, cpu.vic.colors[0]);\n    emu_DrawLine16(&linebuffer[0], SCREEN_WIDTH, SCREEN_HEIGHT, (r - FIRSTDISPLAYLINE));\n    goto noDisplayIncRC ;")
 
 # Sprites run their 21 (or 42) lines from the line their Y started them.
 mcume_replace(
