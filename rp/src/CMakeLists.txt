@@ -241,6 +241,13 @@ endif()
 # (keypad '(') with core 1's time per frame for the 6510, the CIAs, the VIC
 # with the SID, and the hand-over of the lines. Timing every call of
 # cpu_clock costs some speed, so release builds leave it out.
+# C64_EVENT_TRACE=1: a diagnostic build whose dump ends with the last 64
+# NMIs, writes to sprite 1-3's Y, $D015 and $D017 and to the CIA2 timer
+# controls, each with its raster line and cycle.
+if(DEFINED ENV{C64_EVENT_TRACE} AND "$ENV{C64_EVENT_TRACE}" STREQUAL "1")
+    add_compile_definitions(C64_EVENT_TRACE=1)
+    message(STATUS "C64 event trace")
+endif()
 if(DEFINED ENV{C64_PROFILE} AND "$ENV{C64_PROFILE}" STREQUAL "1")
     add_compile_definitions(C64_PROFILE=1)
     target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z9cpu_clocki")

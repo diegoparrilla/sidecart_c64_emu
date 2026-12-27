@@ -114,6 +114,12 @@ endfunction()
 
 if(name STREQUAL "cpu.cpp")
 
+# Diagnosis (C64_EVENT_TRACE, off by default): every NMI taken into
+# c64host's event ring, with the PC it interrupted.
+mcume_replace(
+    "\t\t\tif (!cpu.nmi && ((cpu.cia2.R[0x0D] & 0x80) | cpu.nmiLine)) {\n\t\t\t\tcpu_nmi_do();"
+    "\t\t\tif (!cpu.nmi && ((cpu.cia2.R[0x0D] & 0x80) | cpu.nmiLine)) {\n#if defined(C64_EVENT_TRACE)\n\t\t\t\t{ extern void c64trace_nmi(uint16_t pc); c64trace_nmi(cpu.pc); }\n#endif\n\t\t\t\tcpu_nmi_do();")
+
 # AHX/SHA, both forms Y-indexed: A & X & (H + 1).
 mcume_replace(
     "INLINEOP void ahx() { //todo (is unstable)\n\tUNSUPPORTED\n}"
@@ -202,6 +208,12 @@ mcume_replace(
     "uint8_t r_ram(uint32_t address);\nINLINEOP uint8_t read6502PC(const uint32_t address) {\n\tr_ptr_t read = (*cpu.plamap_r)[address >> 8];\n\tif (read == r_ram) return cpu.RAM[address];\n\treturn read(address);\n}\n\nINLINEOP uint8_t read6502ZP(const uint32_t address) __attribute__ ((hot));")
 
 elseif(name STREQUAL "vic.cpp")
+
+# Diagnosis (C64_EVENT_TRACE, off by default): VIC writes into c64host's
+# event ring.
+mcume_replace(
+    "void vic_write(uint32_t address, uint8_t value) {\n\n  address &= 0x3F;\n"
+    "#if defined(C64_EVENT_TRACE)\nextern \"C\" void c64trace_event(uint8_t kind, uint16_t address, uint8_t value);\n#endif\nvoid vic_write(uint32_t address, uint8_t value) {\n\n  address &= 0x3F;\n#if defined(C64_EVENT_TRACE)\n  if (C64_EVENT_TRACE > 1 || address == 0x03 || address == 0x05 || address == 0x07 || address == 0x15 || address == 0x17) c64trace_event(1, 0xD000 | address, value);\n#endif\n")
 
 # $D019: acknowledging clears the flags written as 1; bit 7 stays if an
 # enabled flag is left.

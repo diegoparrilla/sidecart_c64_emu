@@ -327,6 +327,24 @@ volatile uint8_t c64trace_pos;
 volatile uint8_t c64trace_frozen;
 #endif
 
+#if defined(C64_EVENT_TRACE)
+// Diagnosis: the last 64 events, two words each: raster line << 16 | cycles
+// into the line, then kind << 24 | address << 8 | value (kind 1: a VIC
+// write, 2: a CIA2 write, 3: an NMI taken, with the PC it interrupted as
+// the address).
+static uint32_t eventRing[128];
+static uint8_t eventPos;
+
+extern "C" void c64trace_event(uint8_t kind, uint16_t address,
+                               uint8_t value) {
+  uint32_t *e = &eventRing[2u * (eventPos++ & 63u)];
+  e[0] = ((uint32_t)cpu.vic.rasterLine << 16) | (cpu.lineCycles & 0xFFFFu);
+  e[1] = ((uint32_t)kind << 24) | ((uint32_t)address << 8) | value;
+}
+
+void c64trace_nmi(uint16_t pc) { c64trace_event(3, pc, 0); }
+#endif
+
 // The linker script's bounds of .uninitialized_data.
 extern "C" uint8_t __uninitialized_data_start__[];
 extern "C" uint8_t __uninitialized_data_end__[];
@@ -403,6 +421,15 @@ extern "C" bool c64host_writeDump(const char *path) {
          f_write(&file, (const void *)c64trace_ring, sizeof(c64trace_ring),
                  &written) == FR_OK &&
          written == sizeof(c64trace_ring);
+#endif
+#if defined(C64_EVENT_TRACE)
+    uint8_t eventHeader[8] = {'E', 'V', 'T', 'R', eventPos, 0, 0, 0};
+    ok = ok &&
+         f_write(&file, eventHeader, sizeof(eventHeader), &written) == FR_OK &&
+         written == sizeof(eventHeader);
+    ok = ok &&
+         f_write(&file, eventRing, sizeof(eventRing), &written) == FR_OK &&
+         written == sizeof(eventRing);
 #endif
     ok = (f_close(&file) == FR_OK) && ok;
   }

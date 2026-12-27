@@ -81,3 +81,7 @@ __pycache__/
 /*.png
 !/icon.png
 /c64dump.bin
+
+# Host test of the C64 core (tools/host/build.sh)
+tools/host/build/
+tools/host/c64test

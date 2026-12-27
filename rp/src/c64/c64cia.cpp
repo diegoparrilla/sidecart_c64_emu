@@ -21,6 +21,9 @@
 
 #include "Teensy64.h"
 
+#if defined(C64_EVENT_TRACE)
+extern "C" void c64trace_event(uint8_t kind, uint16_t address, uint8_t value);
+#endif
 extern "C" void __real__Z10cia1_clocki(int clk);
 extern "C" void __real__Z10cia2_clocki(int clk);
 extern "C" uint8_t __real__Z9cia1_readm(uint32_t address);
@@ -121,6 +124,9 @@ extern "C" void __not_in_flash_func(__wrap__Z10cia1_writemh)(uint32_t address,
 extern "C" void __not_in_flash_func(__wrap__Z10cia2_writemh)(uint32_t address,
                                                              uint8_t value) {
   flush2();
+#if defined(C64_EVENT_TRACE)
+  if ((address & 0x0F) >= 0x0D) c64trace_event(2, 0xDD00 | (address & 0x0F), value);
+#endif
   __real__Z10cia2_writemh(address, value);
   lazy2.due = dueOf(cpu.cia2.R);
 }
