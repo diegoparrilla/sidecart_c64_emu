@@ -159,8 +159,9 @@ static void __not_in_flash_func(emul_pollTick)(void) {
 
 // The diagnostic overlay on the C64 picture (keypad '(' on the ST), redrawn
 // five times a second: frame count and 6510 state, the bytes at the PC, the
-// slowest frame, the LOADs served, and the interrupt state. Drawn from here,
-// it shows even when core 1 has stopped; then the frame count stands still.
+// slowest frame, the LOADs served, the interrupt state, and frames a second
+// with core 1's load. Drawn from here, it shows even when core 1 has
+// stopped; then the frame count stands still.
 #define OVERLAY_REFRESH_MS 200
 
 // Keypad ')' dumps the C64 to the SD card, Shift+F9 saves the game's state
@@ -217,6 +218,7 @@ static void emul_updateOverlay(void) {
   char row0[41];
   char row1[41];
   char row2[41];
+  char row3[41];
   snprintf(row0, sizeof(row0), "F%08lu PC%04X A%02X X%02X Y%02X S%02X",
            (unsigned long)st.frames, st.pc, st.a, st.x, st.y, st.sp);
   snprintf(row1, sizeof(row1), "OP %02X %02X %02X WORST%6luUS LOAD%u R%d",
@@ -227,11 +229,24 @@ static void emul_updateOverlay(void) {
   snprintf(row2, sizeof(row2), "I%d V%02X/%02X C%02X/%02X T%02X R%03u/%03u",
            st.irqDisabled ? 1 : 0, st.vicIrq, st.vicMask, st.ciaIrq,
            st.ciaMask, st.ciaCra, st.rasterLine, st.rasterIrqLine);
-  const char *const rows[] = {row0, row1, row2, statusMessage};
+  // Frames a second and core 1's load over the last window, as the setup
+  // menu's C shows them; that menu cannot be reached in turbo, since SELECT
+  // restarts the app.
+  uint32_t fps10 = st.lastWindowUs
+                       ? (uint32_t)(C64HOST_WINDOW_FRAMES * 10000000ULL /
+                                    st.lastWindowUs)
+                       : 0;
+  uint32_t load = st.lastWindowUs ? (uint32_t)((uint64_t)st.busyWindowUs *
+                                               100 / st.lastWindowUs)
+                                  : 0;
+  snprintf(row3, sizeof(row3), "FPS %lu.%lu CPU %lu%%%s",
+           (unsigned long)(fps10 / 10), (unsigned long)(fps10 % 10),
+           (unsigned long)load, c64host_isTurbo() ? " TURBO" : "");
+  const char *const rows[] = {row0, row1, row2, row3, statusMessage};
   if (!c64input_overlayOn) {
-    c64video_setText(&rows[3], 1, -1);  // just the message
+    c64video_setText(&rows[4], 1, -1);  // just the message
   } else {
-    c64video_setText(rows, message ? 4 : 3, -1);
+    c64video_setText(rows, message ? 5 : 4, -1);
   }
   shown = true;
 }
