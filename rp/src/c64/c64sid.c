@@ -115,7 +115,8 @@ void c64sid_silence(void) {
   }
 }
 
-void c64sid_write(uint8_t reg, uint8_t value) {
+// Hot (every SID write and every raster line, on core 1): from RAM.
+void __not_in_flash_func(c64sid_write)(uint8_t reg, uint8_t value) {
   reg &= 0x1F;
   if (reg == 4 || reg == 11 || reg == 18) {
     Voice *voice = &voices[reg / 7];
@@ -124,7 +125,7 @@ void c64sid_write(uint8_t reg, uint8_t value) {
   regs[reg] = value;
 }
 
-uint8_t c64sid_read(uint8_t reg) {
+uint8_t __not_in_flash_func(c64sid_read)(uint8_t reg) {
   switch (reg & 0x1F) {
     case 0x19:  // paddles: none connected
     case 0x1A:
@@ -286,7 +287,7 @@ bool c64sid_transferState(C64StateIo io) {
          io(&lines, sizeof(lines));
 }
 
-void c64sid_line(void) {
+void __not_in_flash_func(c64sid_line)(void) {
   lines++;
   if (quarter < C64SID_YM_SETS - 1 && lines >= (quarter + 1) * QUARTER_LINES) {
     takeSet(sets[quarter++]);

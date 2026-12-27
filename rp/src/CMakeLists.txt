@@ -184,6 +184,7 @@ set(C64_CORE_SOURCES
     ${MCUME_PICO64_DIR}/timerutil.cpp
     ${MCUME_PATCHED_DIR}/vic.cpp)
 set(C64_HOST_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/c64/c64cia.cpp
     ${CMAKE_CURRENT_LIST_DIR}/c64/c64host.cpp
     ${CMAKE_CURRENT_LIST_DIR}/c64/c64machine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/c64/c64state.cpp)
@@ -414,12 +415,14 @@ add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
 # with the setup menu: 1,696 bytes at the deepest. PICO_HEAP_SIZE is the heap
 # the link guarantees: a build whose static data leaves less fails to link.
 # Measured: 13.1 KB of heap at the peak after boot and the menu commands.
-# The C64 emulator needs the RAM: 24 KB of heap instead of the template's 32,
-# still nearly twice the measured peak (and Wi-Fi stays off).
+# The C64 emulator needs the RAM, for its core's code: 18.5 KB of heap
+# instead of the template's 32 (Wi-Fi stays off). Its peak on the device is
+# 15,404 bytes, with Goonies and the F10 menu's list of files (heap line in
+# the F10 menu).
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PICO_STACK_SIZE=0x1000
     PICO_USE_STACK_GUARDS=1
-    PICO_HEAP_SIZE=0x6000)
+    PICO_HEAP_SIZE=0x4A00)
 
 # HTTP only, or HTTP and HTTPS downloads (see APP_DOWNLOAD_HTTPS above)
 add_definitions(-DAPP_DOWNLOAD_HTTPS=${APP_DOWNLOAD_HTTPS})
@@ -450,6 +453,15 @@ target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--undefined=release_build_id")
 # .uf2 (byte-identical either way), and tools/dev/swd.py finds the cartridge
 # window, the build ID and its other addresses by symbol.
 target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--gc-sections")
+# c64host.cpp times the 6510 on core 1.
+target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--wrap=_Z9cpu_clocki")
+# c64cia.cpp clocks the CIAs only when a timer can run out or a register is
+# used: the core's calls to clock, read, write and reset them go there.
+target_link_options(${PROJECT_NAME} PRIVATE
+    "-Wl,--wrap=_Z10cia1_clocki" "-Wl,--wrap=_Z10cia2_clocki"
+    "-Wl,--wrap=_Z9cia1_readm" "-Wl,--wrap=_Z9cia2_readm"
+    "-Wl,--wrap=_Z10cia1_writemh" "-Wl,--wrap=_Z10cia2_writemh"
+    "-Wl,--wrap=_Z9resetCia1v" "-Wl,--wrap=_Z9resetCia2v")
 
 # Find clang-format executable
 find_program(CLANG_FORMAT_BIN NAMES clang-format)

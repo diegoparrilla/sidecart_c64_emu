@@ -30,6 +30,8 @@ typedef struct {
   uint32_t worstFrameUs;   // longest a single frame took to emulate so far
   uint32_t videoWindowUs;  // core 1's time handing lines to the converter
                            // on core 0 in the last window
+  uint32_t cpuWindowUs;    // the 6510 (without the CIAs) in the last window
+  uint32_t ciaWindowUs;    // the two CIAs in the last window
   bool romsInRam;          // BASIC+KERNAL copied to RAM (C64_ROMS_IN_RAM)
   // The 6510 as core 0 sees it now (read while core 1 runs, for diagnosis):
   // registers and the three bytes of RAM at the program counter.

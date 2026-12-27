@@ -14,13 +14,16 @@
 #include <string.h>
 
 #include "ff.h"
+#include "hardware/clocks.h"
 #include "hardware/irq.h"
+#include "hardware/structs/systick.h"
 #include "hardware/timer.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
 
 extern "C" {
 #include "c64cart.h"
+#include "c64cia.h"
 #include "c64drive.h"
 #include "c64input.h"
 #include "c64roms.h"
@@ -50,6 +53,26 @@ static uint32_t busyUs = 0;   // emulating time in the current window
 static uint32_t frameStartUs = 0;
 static uint32_t nextFrameUs = 0;  // when the next frame may start
 static volatile bool turbo = false;
+
+// Where core 1's time goes: the 6510 (cpu_clock, without the CIAs it
+// clocks), summed in clock cycles of core 1's SysTick, which counts down
+// from 2^24 - 1 at the system clock, and the CIAs, which c64cia sums. The
+// link sends cpu_clock's calls from vic.cpp here (--wrap in
+// CMakeLists.txt). The rest of a frame's busy time is the VIC, the SID and
+// the hand-over of the lines.
+static uint32_t cpuCycles = 0;
+static volatile uint32_t cpuWindowUs = 0;
+static volatile uint32_t ciaWindowUs = 0;
+
+extern "C" void __real__Z9cpu_clocki(int cycles);
+
+extern "C" void __wrap__Z9cpu_clocki(int cycles) {
+  uint32_t start = systick_hw->cvr;
+  uint32_t ciaBefore = c64cia_cycles;
+  __real__Z9cpu_clocki(cycles);
+  cpuCycles +=
+      ((start - systick_hw->cvr) & 0xFFFFFFu) - (c64cia_cycles - ciaBefore);
+}
 
 // In turbo every second frame is not shown: the ST gets 50 a second, and
 // core 0 converts no more than usual.
@@ -129,6 +152,11 @@ extern "C" void emu_DrawVsync(void) {
     busyUs = 0;
     videoWindowUs = videoUs;
     videoUs = 0;
+    uint32_t cyclesPerUs = clock_get_hz(clk_sys) / 1000000u;
+    cpuWindowUs = cpuCycles / cyclesPerUs;
+    ciaWindowUs = c64cia_cycles / cyclesPerUs;
+    cpuCycles = 0;
+    c64cia_cycles = 0;
   }
 
   nextFrameUs += turbo ? C64HOST_FRAME_US / 2 : C64HOST_FRAME_US;
@@ -212,6 +240,9 @@ extern "C" void c64host_loadDone(void) {
 }
 
 static void core1Main(void) {
+  systick_hw->rvr = 0xFFFFFFu;
+  systick_hw->cvr = 0;
+  systick_hw->csr = 0x5u;  // enabled, processor clock, no interrupt
   resetC64();
   windowStartUs = time_us_32();
   frameStartUs = windowStartUs;
@@ -461,6 +492,7 @@ extern "C" const char *c64host_saveState(const char *path,
     return "Cannot create the state file";
   }
   header.size = c64state_size();
+  c64cia_sync();  // the CIAs' registers as they are now
   stateFile = &file;
   bool ok = stateWrite(&header, sizeof(header)) && c64state_save(stateWrite);
   c64host_setPaused(false);
@@ -519,6 +551,7 @@ extern "C" const char *c64host_loadState(const char *path) {
     return error;
   }
   bool ok = c64state_load(stateRead);
+  c64cia_restart();
   resetRequested = RESET_NONE;
   if (!ok) resetRequested = RESET_PLAIN;  // half a state will not run
   c64host_setPaused(false);
@@ -556,6 +589,8 @@ extern "C" void c64host_getStats(C64HostStats *stats) {
   stats->busyWindowUs = busyWindowUs;
   stats->worstFrameUs = worstFrameUs;
   stats->videoWindowUs = videoWindowUs;
+  stats->cpuWindowUs = cpuWindowUs;
+  stats->ciaWindowUs = ciaWindowUs;
 #if defined(C64_ROMS_IN_RAM) && (C64_ROMS_IN_RAM != 0)
   stats->romsInRam = true;
 #else

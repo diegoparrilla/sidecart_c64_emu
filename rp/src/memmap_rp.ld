@@ -96,13 +96,16 @@ SECTIONS
          * FLASH ... we will include any thing excluded here in .data below by default */
         *(.init)
         /* The C64 core runs from RAM (the .data rule below takes it): the
-           6510 with its opcodes, the VIC's line renderer, both CIAs, and the
-           host hooks core 1 calls every line. About 57 KB, much more than
-           the 16 KB XIP cache, so from flash core 1 kept waiting for it. */
+           6510 with its opcodes, the VIC's line renderer, both CIAs with
+           their lazy clock, the PLA's read and write functions, and the
+           host hooks core 1 calls every line (c64sid.c marks its own). About
+           60 KB, much more than the 16 KB XIP cache, so from flash core 1
+           kept waiting for it. */
         *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:
                        *mcume/cpu.cpp.o *mcume/vic.cpp.o *mcume/cia2.cpp.o
                        *pico64/cia1.cpp.o *c64/c64machine.cpp.o
-                       *c64/c64host.cpp.o *c64/c64sid.c.o) .text*)
+                       *c64/c64host.cpp.o *c64/c64cia.cpp.o
+                       *mcume/pla.cpp.o) .text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)

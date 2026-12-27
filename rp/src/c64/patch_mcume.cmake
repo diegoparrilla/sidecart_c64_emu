@@ -65,6 +65,10 @@
 # at once when the compare value changes to the current line. Games with
 # many splits per frame lost splits whenever a handler ran long (Lemmings'
 # sprite text showed the wrong rows).
+# Also in cpu.cpp: the 6510's reads at the program counter. Every byte,
+# opcodes included, went through a call into the PLA's map for its page;
+# opcodes and operands in plain RAM are now read directly (the map still
+# decides which pages are RAM).
 #
 # cia2.cpp: the serial bus lines. Off the Teensy READ_CLK_DATA() is 0, so
 # CLK and DATA always read low, as if a device held them: the KERNAL took any
@@ -188,6 +192,14 @@ mcume_replace(
 mcume_replace(
     "\tabsx();\n\t//shx();"
     "\tabsy();\n\tputvalue(cpu.x & (uint8_t)(((cpu.ea - cpu.y) >> 8) + 1));")
+
+# Opcodes and operands from plain RAM without the call through the PLA's
+# map. Only the reads at the program counter: inlined into every opcode,
+# the same for all reads and writes would cost 18 KB more RAM.
+mcume_replace("read6502(cpu.pc" "read6502PC(cpu.pc")
+mcume_replace(
+    "INLINEOP uint8_t read6502ZP(const uint32_t address) __attribute__ ((hot));"
+    "uint8_t r_ram(uint32_t address);\nINLINEOP uint8_t read6502PC(const uint32_t address) {\n\tr_ptr_t read = (*cpu.plamap_r)[address >> 8];\n\tif (read == r_ram) return cpu.RAM[address];\n\treturn read(address);\n}\n\nINLINEOP uint8_t read6502ZP(const uint32_t address) __attribute__ ((hot));")
 
 elseif(name STREQUAL "vic.cpp")
 
