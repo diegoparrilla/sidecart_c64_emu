@@ -180,8 +180,8 @@ laid out differently there.
 
 ## When something goes wrong
 
-- **"C64 ROMs: missing" or "bad …"** in the setup menu: check the folder
-  `/c64/roms` and the file sizes (8 KB, 8 KB, 4 KB), then press SELECT.
+- **"missing" or "bad …"** after `C64 ROMs` in the setup menu: check the
+  folder `/c64/roms` and the file sizes (8 KB, 8 KB, 4 KB), then press SELECT.
 - **A game hangs:** press the keypad key **`)`**. The app writes the
   C64's state to `/c64/c64dump.bin`; attach that file and the game's name
   to a bug report. The keypad key **`(`** shows a status overlay.
