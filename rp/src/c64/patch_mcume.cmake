@@ -318,6 +318,17 @@ mcume_replace(
     "\tcpu_clock(2);\n    fastFillLineNoSprites(p, pe + BORDER_RIGHT, cpu.vic.colors[0]);\n    goto noDisplayIncRC ;"
     "\tcpu_clock(2);\n    fastFillLineNoSprites(p, pe + BORDER_RIGHT, cpu.vic.colors[0]);\n    emu_DrawLine16(&linebuffer[0], SCREEN_WIDTH, SCREEN_HEIGHT, (r - FIRSTDISPLAYLINE));\n    goto noDisplayIncRC ;")
 
+# In 38-column mode the right border covers the line's last 9 pixels.
+# pico64 aimed past the line (SCREEN_WIDTH - 9 + BORDER_LEFT, from a wider
+# line buffer) and left the fill commented out, so a horizontal scroller
+# showed the column it was drawing in at the right edge.
+mcume_replace(
+    "    p = &linebuffer[SCREEN_WIDTH - 9 + BORDER_LEFT];"
+    "    p = &linebuffer[SCREEN_WIDTH - 9];")
+mcume_replace(
+    "    //while (p < pe) {\n    //  *p++ = col;\n    //}"
+    "    while (p < pe) {\n      *p++ = col;\n    }")
+
 # Sprites run their 21 (or 42) lines from the line their Y started them.
 mcume_replace(
     "  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n"
