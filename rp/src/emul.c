@@ -8,6 +8,7 @@
 
 #include "emul.h"
 
+#include <malloc.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -395,6 +396,14 @@ void cmdC64(const char *arg) {
   snprintf(line, sizeof(line), "busy %lu us/f (worst %lu), video %lu\n",
            (unsigned long)busyPerFrame, (unsigned long)st.worstFrameUs,
            (unsigned long)(st.videoWindowUs / C64HOST_WINDOW_FRAMES));
+  term_printString(line);
+  // The heap: what is allocated now, the most sbrk has handed out so far
+  // (malloc never gives it back), and all there is up to the capture ring.
+  extern char __end__, __StackLimit;
+  struct mallinfo heap = mallinfo();
+  snprintf(line, sizeof(line), "heap %lu peak %lu of %lu\n",
+           (unsigned long)heap.uordblks, (unsigned long)heap.arena,
+           (unsigned long)(&__StackLimit - &__end__));
   term_printString(line);
   // The upper part of the C64 screen, where READY. appears after the boot.
   for (int row = 0; row < 12; row++) {

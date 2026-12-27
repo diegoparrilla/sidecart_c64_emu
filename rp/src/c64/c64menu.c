@@ -8,6 +8,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <malloc.h>
 #include <string.h>
 #include <strings.h>
 
@@ -88,8 +89,15 @@ static void render(void) {
   const char *rows[ROWS];
   memset(text, 0, sizeof(text));
   const char *disk = c64drive_mountedName();
-  snprintf(text[0], COLS + 1, "C64 disk menu%s",
-           c64host_isTurbo() ? " - turbo" : "");
+  // The heap at the right: in use now and the most handed out so far (the
+  // menu's list of files is on it while the menu is open).
+  struct mallinfo heap = mallinfo();
+  char heapText[COLS + 1];
+  int heapLen = snprintf(heapText, sizeof(heapText), "heap %lu peak %lu",
+                         (unsigned long)heap.uordblks,
+                         (unsigned long)heap.arena);
+  snprintf(text[0], COLS + 1, "C64 disk menu%-*s%s",
+           COLS - 13 - heapLen, c64host_isTurbo() ? " turbo" : "", heapText);
   const char *cartridge = c64cart_insertedName();
   snprintf(text[1], COLS + 1, "Drive 8: %.31s", disk ? disk : "empty");
   snprintf(text[2], COLS + 1, "Cartridge: %.29s", cartridge ? cartridge : "none");
