@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.3.1 (2026-12-27) - testing
+
+A fix for horizontal scrollers.
 
 - In 38-column mode the right border is drawn again: horizontal scrollers
   such as R-Type and Twinworld no longer show the column they are drawing
