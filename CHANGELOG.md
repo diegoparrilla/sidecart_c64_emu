@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.1.0 (2026-12-27) - release
+
+A turbo, and a tidier setup menu.
+
+### Turbo
+
+- **T** in the disk menu (F10) turns the turbo on or off: the C64 runs
+  faster, for long loads and slow games. Music and the key repeat run
+  faster too, and the ST shows every second frame. The C64 already needs
+  most of its time, so it does not run twice as fast. The turbo stays on until you press **T** again or restart the app.
+- The status overlay (keypad **`(`**) has a fourth row: frames a second,
+  the load of the emulating core and whether the turbo is on.
+
+### Setup menu
+
+- The network lines are gone (the emulator never uses Wi-Fi); the Atari,
+  the C64 ROMs, SELECT and the SD card stay.
+- **C** shows the load as a share of the time that passed, which is right
+  with the turbo too.
+- Settings are saved even when little memory is free; before, saving could
+  fail without a message.
+
 ## v1.0.0 (2026-12-16) - release
 
 - **Version 1.0.0.** The emulator is the same as in v0.6.0. The README
