@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.2.0 (2026-12-27) - testing
+
+Faster emulation.
+
+- The C64 needs about a quarter less time per frame: its core runs from
+  the Pico's RAM instead of its flash, the CIAs are brought up to date
+  only when the C64 reads or writes them or a timer runs out, and the
+  6510 reads its opcodes from RAM directly. Normal speed stays at 50
+  frames a second; the turbo gains most, with BASIC at about 79 frames
+  a second and Goonies at about 74.
+- The status overlay (keypad **`(`**) no longer has the row with the
+  times per frame; a build with `C64_PROFILE=1` shows it.
+
 ## v1.1.0 (2026-12-27) - release
 
 A turbo, and a tidier setup menu.
