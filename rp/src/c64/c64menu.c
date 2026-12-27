@@ -35,6 +35,7 @@ static_assert(C64MENU_WINDOW_END_OFFSET <= CHANDLER_FRAMEBUFFER_OFFSET,
 #define SC_R 0x13
 #define SC_RETURN 0x1C
 #define SC_SPACE 0x39
+#define SC_T 0x14
 #define SC_F10 0x44
 #define SC_UP 0x48
 #define SC_LEFT 0x4B
@@ -58,6 +59,7 @@ static char message[COLS + 1];
 static uint16_t quitCount;
 // The file the running game was started from, "" for none.
 static char gameName[C64HOST_NAME_SIZE];
+static const char *status;  // for the line over the picture, once
 
 void c64menu_init(void) { WINDOW_WORDS(C64MENU_QUIT_OFFSET)[0] = quitCount; }
 
@@ -68,6 +70,12 @@ void c64menu_publishBootId(void) {
 }
 
 bool c64menu_isOpen(void) { return menuOpen; }
+
+const char *c64menu_takeStatus(void) {
+  const char *taken = status;
+  status = NULL;
+  return taken;
+}
 
 static void loadPage(int start) {
   memset(names, 0, sizeof(names));
@@ -80,7 +88,8 @@ static void render(void) {
   const char *rows[ROWS];
   memset(text, 0, sizeof(text));
   const char *disk = c64drive_mountedName();
-  snprintf(text[0], COLS + 1, "C64 disk menu");
+  snprintf(text[0], COLS + 1, "C64 disk menu%s",
+           c64host_isTurbo() ? " - turbo" : "");
   const char *cartridge = c64cart_insertedName();
   snprintf(text[1], COLS + 1, "Drive 8: %.31s", disk ? disk : "empty");
   snprintf(text[2], COLS + 1, "Cartridge: %.29s", cartridge ? cartridge : "none");
@@ -96,7 +105,7 @@ static void render(void) {
   }
   snprintf(text[22], COLS + 1, "%s", message);
   snprintf(text[23], COLS + 1, "RETURN insert  SPACE insert+run  R reset");
-  snprintf(text[24], COLS + 1, "E eject cartridge  Q quit  F10/Esc back");
+  snprintf(text[24], COLS + 1, "E eject  T turbo  Q quit  F10/Esc back");
   for (int i = 0; i < ROWS; i++) rows[i] = text[i];
   int invertRow = (imageCount > 0) ? LIST_FIRST_ROW + (selected - pageStart) : -1;
   c64video_setText(rows, ROWS, invertRow);
@@ -212,6 +221,11 @@ static void handleKey(const C64InputKey *key) {
       return;
     case SC_R:
       c64host_requestReset(false);
+      closeMenu();
+      return;
+    case SC_T:
+      c64host_setTurbo(!c64host_isTurbo());
+      status = c64host_isTurbo() ? "Turbo on: the C64 runs faster" : "Turbo off";
       closeMenu();
       return;
     case SC_Q:

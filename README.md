@@ -109,12 +109,17 @@ Press **F**: the C64 starts on the ST with its blue BASIC screen. Press
 | **Return** or **Space** on a cartridge | Insert the cartridge and reset |
 | **E** | Remove the cartridge and reset |
 | **R** | Reset the C64 |
+| **T** | Turbo on or off: the C64 runs faster |
 | **Q** | Leave the C64 and return to the desktop |
 | **F10** or **Esc** | Close the menu |
 
 The C64 pauses while the menu is open. Inserting a cartridge takes a few
 seconds the first time (it is written to flash); the same file is quick
 after that.
+
+The turbo shortens long loads and slow games. Music and the key repeat run
+faster too, and the ST shows every second frame. It stays on until you
+press **T** again or restart the app.
 
 You can also load by hand, as on a real C64: `LOAD"$",8` and `LIST` for
 the directory, `LOAD"*",8,1` for the first program.

@@ -59,6 +59,12 @@ void c64host_stop(void);
 // Pausing waits up to 50 ms until core 1 has stopped.
 void c64host_setPaused(bool paused);
 
+// Core 0: run the C64 faster (music and games too), or not. Core 1 then
+// paces frames at half the time, which it reaches only in part: it already
+// needs most of a frame's time. The ST gets every second frame.
+void c64host_setTurbo(bool on);
+bool c64host_isTurbo(void);
+
 // Core 0: reset the C64 at the next raster line; with autostartAfter it then
 // types LOAD"*",8,1 at the BASIC prompt and RUN once that has loaded.
 void c64host_requestReset(bool autostartAfter);

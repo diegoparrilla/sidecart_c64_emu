@@ -49,6 +49,11 @@ static uint32_t videoUs = 0;  // hand-over time in the current window
 static uint32_t busyUs = 0;   // emulating time in the current window
 static uint32_t frameStartUs = 0;
 static uint32_t nextFrameUs = 0;  // when the next frame may start
+static volatile bool turbo = false;
+
+// In turbo every second frame is not shown: the ST gets 50 a second, and
+// core 0 converts no more than usual.
+static inline bool frameHidden(void) { return turbo && (frameCount & 1u); }
 
 // ---------------------------------------------------------------------------
 // MCUME platform API
@@ -85,7 +90,7 @@ extern "C" void emu_DrawLine16(unsigned short *VBuf, int width, int height,
   (void)width;
   (void)height;
   int displayLine = line - C64HOST_TOP_BORDER_LINES;
-  if (displayLine >= 0 && displayLine < C64VIDEO_LINES) {
+  if (displayLine >= 0 && displayLine < C64VIDEO_LINES && !frameHidden()) {
     uint32_t start = time_us_32();
     core1Where = C64HOST_WHERE_VIDEO;
     c64video_line(displayLine, VBuf);
@@ -95,12 +100,14 @@ extern "C" void emu_DrawLine16(unsigned short *VBuf, int width, int height,
 }
 
 // Called by the VIC at the end of every frame: measure, then wait until the
-// frame's 19,950 us are up. A core that falls more than a frame behind
-// starts afresh instead of racing to catch up.
+// frame's 19,950 us are up (in turbo half of them). A core that falls more
+// than a frame behind starts afresh instead of racing to catch up.
 extern "C" void emu_DrawVsync(void) {
-  core1Where = C64HOST_WHERE_VIDEO;
-  c64video_frameEnd(cpu.vic.R[0x20]);
-  core1Where = C64HOST_WHERE_EMULATING;
+  if (!frameHidden()) {
+    core1Where = C64HOST_WHERE_VIDEO;
+    c64video_frameEnd(cpu.vic.R[0x20]);
+    core1Where = C64HOST_WHERE_EMULATING;
+  }
   c64sid_frame();
   if (c64input_restorePressed) {
     c64input_restorePressed = false;
@@ -124,7 +131,7 @@ extern "C" void emu_DrawVsync(void) {
     videoUs = 0;
   }
 
-  nextFrameUs += C64HOST_FRAME_US;
+  nextFrameUs += turbo ? C64HOST_FRAME_US / 2 : C64HOST_FRAME_US;
   if ((int32_t)(nextFrameUs - now) < -(int32_t)C64HOST_FRAME_US) {
     nextFrameUs = now;
   }
@@ -532,6 +539,10 @@ extern "C" bool c64host_start(void) {
   c64video_startConverter();
   return true;
 }
+
+extern "C" void c64host_setTurbo(bool on) { turbo = on; }
+
+extern "C" bool c64host_isTurbo(void) { return turbo; }
 
 extern "C" void c64host_stop(void) {
   multicore_reset_core1();

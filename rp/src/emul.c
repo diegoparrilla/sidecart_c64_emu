@@ -189,6 +189,8 @@ static void emul_serviceRequests(void) {
     c64input_loadRequested = false;
     if (!c64menu_isOpen()) emul_showStatus(c64menu_loadState());
   }
+  const char *menuStatus = c64menu_takeStatus();
+  if (menuStatus != NULL) emul_showStatus(menuStatus);
 }
 
 static void emul_updateOverlay(void) {
@@ -365,12 +367,14 @@ void cmdC64(const char *arg) {
            "PC %04X A%02X X%02X Y%02X S%02X  %02X %02X %02X\n", st.pc, st.a,
            st.x, st.y, st.sp, st.code[0], st.code[1], st.code[2]);
   term_printString(line);
-  // Core 1's load: emulating time per frame against the 19,950 us a frame
-  // may take, on average over the window and for the longest frame so far.
+  // Core 1's load: the share of the window it emulated (in turbo too), and
+  // the longest frame so far against the 19,950 us a frame may take.
   uint32_t busyPerFrame = st.busyWindowUs / C64HOST_WINDOW_FRAMES;
   snprintf(line, sizeof(line), "fps %lu.%lu  load %lu%%  worst %lu%%\n",
            (unsigned long)(fps10 / 10), (unsigned long)(fps10 % 10),
-           (unsigned long)(busyPerFrame * 100 / C64HOST_FRAME_US),
+           (unsigned long)(st.lastWindowUs ? (uint64_t)st.busyWindowUs * 100 /
+                                                st.lastWindowUs
+                                          : 0),
            (unsigned long)(st.worstFrameUs * 100 / C64HOST_FRAME_US));
   term_printString(line);
   snprintf(line, sizeof(line), "busy %lu us/f (worst %lu), video %lu\n",

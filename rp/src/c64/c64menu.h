@@ -56,6 +56,10 @@ void c64menu_poll(void);
 // Whether the menu is open.
 bool c64menu_isOpen(void);
 
+// Core 0: the line a key in the menu left to show over the picture (T turns
+// the turbo on or off), once, or NULL.
+const char *c64menu_takeStatus(void);
+
 #define C64MENU_STATE_FOLDER C64DRIVE_FOLDER "/states"
 
 // Core 0, menu closed: save the running game's state. Returns the line to
