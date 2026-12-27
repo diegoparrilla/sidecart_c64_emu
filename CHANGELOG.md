@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.3.0 (2026-12-27) - testing
 
 Overscan, and VIC-II timing closer to a real C64.
 
