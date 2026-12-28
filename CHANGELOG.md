@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.4.0 (2026-12-28) - testing
+
+The ST's mouse, and fixes for Lemmings and Pitfall II.
 
 - The ST's mouse works as a Commodore 1351 in port 2, for games that support
   one, such as Lemmings. F9 now goes round three choices: joystick in port
