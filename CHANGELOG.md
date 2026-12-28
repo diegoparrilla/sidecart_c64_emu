@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.4.1 (2026-12-28) - testing
+
+Return and Space in the disk menu change places.
 
 - In the disk menu, Return now inserts a disk and starts it, and Space only
   inserts it, to change disks: the other way round than before, and as in
