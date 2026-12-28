@@ -6,8 +6,8 @@
  * License: GPL v3
  *
  * Keys: cursor up/down choose, left/right turn pages, RETURN inserts the
- * disk and returns to the C64 (a disk change without reset), SPACE inserts
- * it, resets the C64 and starts the first program (LOAD"*",8,1 and RUN),
+ * disk, resets the C64 and starts the first program (LOAD"*",8,1 and RUN),
+ * SPACE inserts it and returns to the C64 (a disk change without reset),
  * R resets the C64, Q returns the ST to the desktop, F10 or Esc closes the
  * menu.
  *
@@ -16,7 +16,7 @@
  * leaves when it changes.
  *
  * Saved states: one per game, in C64MENU_STATE_FOLDER, named after the file
- * the game was started from (SPACE on a disk, or a cartridge; RETURN on a
+ * the game was started from (RETURN on a disk, or a cartridge; SPACE on a
  * disk when no game was started yet). Loading puts back the disk that was
  * in drive 8 and refuses a state saved with another cartridge.
  */

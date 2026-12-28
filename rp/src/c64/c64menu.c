@@ -112,7 +112,7 @@ static void render(void) {
              pageStart / LIST_ROWS + 1, (imageCount + LIST_ROWS - 1) / LIST_ROWS);
   }
   snprintf(text[22], COLS + 1, "%s", message);
-  snprintf(text[23], COLS + 1, "RETURN insert  SPACE insert+run  R reset");
+  snprintf(text[23], COLS + 1, "RETURN insert+run  SPACE insert  R reset");
   snprintf(text[24], COLS + 1, "E eject  T turbo  Q quit  F10/Esc back");
   for (int i = 0; i < ROWS; i++) rows[i] = text[i];
   int invertRow = (imageCount > 0) ? LIST_FIRST_ROW + (selected - pageStart) : -1;
@@ -210,13 +210,14 @@ static void handleKey(const C64InputKey *key) {
         break;
       }
       if (insertSelected()) {
-        // SPACE starts a game from the disk; RETURN changes disks, unless
+        // RETURN starts a game from the disk; SPACE changes disks, unless
         // no game has a name yet (one typed LOAD by hand).
-        if (key->scancode == SC_SPACE || gameName[0] == '\0') {
+        bool run = key->scancode != SC_SPACE;
+        if (run || gameName[0] == '\0') {
           snprintf(gameName, sizeof(gameName), "%s",
                    names[selected - pageStart]);
         }
-        if (key->scancode == SC_SPACE) c64host_requestReset(true);
+        if (run) c64host_requestReset(true);
         closeMenu();
         return;
       }

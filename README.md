@@ -104,8 +104,8 @@ Press **F**: the C64 starts on the ST with its blue BASIC screen. Press
 |---|---|
 | Cursor up / down | Choose |
 | Cursor left / right | Page |
-| **Return** | Insert the disk (the C64 keeps running: use it to change disks) |
-| **Space** | Insert the disk and start it (reset, `LOAD"*",8,1`, `RUN`) |
+| **Return** | Insert the disk and start it (reset, `LOAD"*",8,1`, `RUN`) |
+| **Space** | Insert the disk (the C64 keeps running: use it to change disks) |
 | **Return** or **Space** on a cartridge | Insert the cartridge and reset |
 | **E** | Remove the cartridge and reset |
 | **R** | Reset the C64 |
@@ -165,7 +165,7 @@ starting a level.
 moment, and **Ctrl+F9** puts the game back there, also after the ST and
 the cartridge were switched off. Each game has one saved state, which the
 next Shift+F9 replaces, in `/c64/states` on the SD card, named after the
-disk or cartridge the game was started from with the disk menu (Space on
+disk or cartridge the game was started from with the disk menu (Return on
 a disk, or a cartridge). Loading puts back the disk that was in drive 8,
 so a game on several disks continues on the right one. A state saved with
 a cartridge loads only with that cartridge inserted. A line at the top of

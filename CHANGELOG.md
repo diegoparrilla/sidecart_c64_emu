@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- In the disk menu, Return now inserts a disk and starts it, and Space only
+  inserts it, to change disks: the other way round than before, and as in
+  the CPC emulator.
+
 ## v1.4.0 (2026-12-28) - testing
 
 The ST's mouse, and fixes for Lemmings and Pitfall II.

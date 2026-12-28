@@ -317,8 +317,8 @@ Phase 1 entscheidet über Go oder No-Go. Ab Phase 2 endet jede Phase mit einem s
 - Der C64 pausiert zwischen zwei Rasterzeilen, der YM ist stumm, und der C64 sieht keine Tasten.
 - Tasten:
   - Cursor wählt bzw. blättert (18 pro Seite).
-  - RETURN legt ein, ohne Reset.
-  - Leertaste legt ein und startet per Reset und Autostart: `L`+`⇧O"*",8,1` in den Tastaturpuffer, sobald der KERNAL auf eine Taste wartet (PC `$E5CD`–`$E5D6`), `RUN` nach erfolgreichem LOAD.
+  - Leertaste legt ein, ohne Reset (Diskwechsel).
+  - RETURN legt ein und startet per Reset und Autostart: `L`+`⇧O"*",8,1` in den Tastaturpuffer, sobald der KERNAL auf eine Taste wartet (PC `$E5CD`–`$E5D6`), `RUN` nach erfolgreichem LOAD.
   - R setzt zurück, Q führt zum Desktop, F10/Esc schließt.
 - Q läuft über einen Zähler im Cartridge-Fenster: Der ST verlässt die Anzeige, wenn er sich ändert. F10 beendet die Anzeige nicht mehr.
 
