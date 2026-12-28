@@ -193,6 +193,8 @@ static void emul_serviceRequests(void) {
   }
   const char *menuStatus = c64menu_takeStatus();
   if (menuStatus != NULL) emul_showStatus(menuStatus);
+  const char *inputStatus = c64input_takeStatus();
+  if (inputStatus != NULL) emul_showStatus(inputStatus);
 }
 
 #if defined(C64_PROFILE) && (C64_PROFILE != 0)

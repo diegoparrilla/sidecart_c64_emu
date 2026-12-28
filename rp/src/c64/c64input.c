@@ -34,6 +34,8 @@
 
 #include "c64input.h"
 
+#include <stddef.h>
+
 #include "chandler.h"
 #include "emuapi.h"
 #include "tprotocol.h"
@@ -46,6 +48,7 @@ volatile uint8_t c64input_mouse[2];
 volatile uint8_t c64input_pot[2] = {0xFF, 0xFF};
 
 static enum { JOYSTICK_PORT2, JOYSTICK_PORT1, MOUSE_PORT2 } device;
+static const char *status;     // for c64input_takeStatus
 static uint8_t joystick;      // the IKBD's joystick byte, fire included
 static uint8_t mouseButtons;  // bit 0 right, bit 1 left
 static bool f9WasDown = false;
@@ -241,6 +244,12 @@ bool c64input_nextKey(C64InputKey *key) {
   return true;
 }
 
+const char *c64input_takeStatus(void) {
+  const char *text = status;
+  status = NULL;
+  return text;
+}
+
 void c64input_setMenuMode(bool on) {
   menuMode = on;
   if (on) {
@@ -288,6 +297,9 @@ static void applyState(const uint8_t *keys) {
     } else {
       device = device == MOUSE_PORT2 ? JOYSTICK_PORT2 : device + 1;
       c64input_mouseOn = device == MOUSE_PORT2;
+      status = device == JOYSTICK_PORT2   ? "Joystick in port 2"
+               : device == JOYSTICK_PORT1 ? "Joystick in port 1"
+                                          : "Mouse in port 2";
     }
   }
   f9WasDown = f9Down;

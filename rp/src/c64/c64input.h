@@ -79,6 +79,9 @@ typedef struct {
 // Core 0: the next queued key press. False when there is none.
 bool c64input_nextKey(C64InputKey *key);
 
+// Core 0: what F9 chose, once after each press; NULL otherwise.
+const char *c64input_takeStatus(void);
+
 // Core 0: while on, the C64 sees no keys and no joystick.
 void c64input_setMenuMode(bool on);
 

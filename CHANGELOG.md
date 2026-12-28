@@ -4,7 +4,8 @@
 
 - The ST's mouse works as a Commodore 1351 in port 2, for games that support
   one, such as Lemmings. F9 now goes round three choices: joystick in port
-  2, joystick in port 1, mouse.
+  2, joystick in port 1, mouse; a line at the top of the picture says
+  which.
 - Pitfall II shows its colours, figures and title text properly: an
   indexed store to a CIA's interrupt register now reads it first, as the
   6510 does, and so acknowledges a pending interrupt.

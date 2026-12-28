@@ -139,7 +139,7 @@ keyboard. The C64 keys the ST lacks:
 | Backspace, Delete | INST/DEL |
 | Insert | £ |
 | F1 to F8 | F1 to F8 (the C64 types F2, F4, F6, F8 as Shift + F1, F3, F5, F7) |
-| F9 | joystick in port 2, joystick in port 1, mouse, and round again |
+| F9 | joystick in port 2, joystick in port 1, mouse, and round again; a line at the top says which |
 | Shift+F9 | saves the game's state |
 | Ctrl+F9 | loads the game's saved state |
 | F10 | the disk menu |
