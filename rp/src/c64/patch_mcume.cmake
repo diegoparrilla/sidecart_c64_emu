@@ -329,6 +329,41 @@ mcume_replace(
     "    //while (p < pe) {\n    //  *p++ = col;\n    //}"
     "    while (p < pe) {\n      *p++ = col;\n    }")
 
+# VSP (DMA delay): a $D011 write that starts a bad line in the middle of an
+# idle line lets VC count only from there to cycle 54, and the whole picture
+# below starts that many characters further on. Super Mario Bros. 64 scrolls
+# this way; without it only the fine scroll moved, and the picture jumped
+# back every eight pixels. The write is on the instruction's last cycle.
+mcume_replace(
+    "      cpu.vic.badline = (cpu.vic.denLatch && (cpu.vic.rasterLine >= 0x30) && (cpu.vic.rasterLine <= 0xf7) && ( (cpu.vic.rasterLine & 0x07) == (value & 0x07)));\n\n    if (cpu.vic.badline) {\n"
+    "      cpu.vic.badline = (cpu.vic.denLatch && (cpu.vic.rasterLine >= 0x30) && (cpu.vic.rasterLine <= 0xf7) && ( (cpu.vic.rasterLine & 0x07) == (value & 0x07)));\n\n    if (cpu.vic.badline) {\n    if (cpu.vic.idle) {\n      int cycle = instructionEnd();\n      if (cycle >= 14 && cycle < 54) vspChars = 54 - cycle;\n    }\n")
+mcume_replace(
+    "void vic_do(void) {\n"
+    "// Characters VC counts in a line whose bad line started late (VSP).\nstatic uint8_t vspChars;\n\nvoid vic_do(void) {\n")
+mcume_replace(
+    "    cpu.vic.idle = 1;\n    cpu.vic.vcbase = vc;\n  }\n  //Ist dies richtig ??"
+    "    cpu.vic.idle = 1;\n    cpu.vic.vcbase = (vc + vspChars) & 0x3ff;\n  }\n  vspChars = 0;\n  //Ist dies richtig ??")
+# VC wraps within the 1024 bytes of the video matrix and the colour RAM.
+mcume_replace(
+    "cpu.RAM[cpu.vic.videomatrix + vc + x]; \\\n\t  cpu.vic.lineMemCol[x] = cpu.vic.COLORRAM[vc + x]; \\"
+    "cpu.RAM[cpu.vic.videomatrix + ((vc + x) & 0x3ff)]; \\\n\t  cpu.vic.lineMemCol[x] = cpu.vic.COLORRAM[(vc + x) & 0x3ff]; \\")
+
+# $D011/$D012 are read on the instruction's last cycle, which can already lie
+# in the next raster line. The usual way to steady a raster interrupt (CMP
+# $D012, then a branch to the next instruction) tells the two apart; reading
+# the old line every time left it a cycle off now and then, and with VSP a
+# cycle is a character. Lines with a bad line or sprites 0-2 count fewer
+# cycles here and keep the old line.
+mcume_replace(
+    "      ret = (cpu.vic.R[address] & 0x7F) | ((cpu.vic.rasterLine & 0x100) >> 1);"
+    "      ret = (cpu.vic.R[address] & 0x7F) | ((rasterLineRead() & 0x100) >> 1);")
+mcume_replace(
+    "      ret = cpu.vic.rasterLine;"
+    "      ret = rasterLineRead();")
+mcume_replace(
+    "// Characters VC counts in a line whose bad line started late (VSP).\n"
+    "// The cycle of the raster line the current instruction ends before.\nstatic inline int instructionEnd(void) {\n  extern int cpu_clockCarry;\n  return cpu.lineCyclesAbs - cpu_clockCarry + cpu.vic.spriteCycles3_7 + cpu.ticks;\n}\n\nstatic int rasterLineRead(void) {\n  int r = cpu.vic.rasterLine;\n  if (instructionEnd() > CYCLESPERRASTERLINE) r = (r >= LINECNT) ? 0 : r + 1;\n  return r;\n}\n\n// Characters VC counts in a line whose bad line started late (VSP).\n")
+
 # Sprites run their 21 (or 42) lines from the line their Y started them.
 mcume_replace(
     "  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n"

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Games that scroll by delaying the VIC-II's bad line (VSP), such as Super
+  Mario Bros. 64, scroll properly; before, the picture jumped back every
+  eight pixels.
+- `$D011` and `$D012` read at the end of a raster line return the line the
+  read falls in, so raster interrupts that steady themselves on it no
+  longer jitter by a cycle.
+
 ## v1.3.1 (2026-12-27) - testing
 
 A fix for horizontal scrollers.
