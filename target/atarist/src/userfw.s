@@ -134,11 +134,14 @@ V_SKIP			equ 17				; byte: packet bytes still to come
 V_TARGET		equ 18				; byte: key byte for the joystick byte
 V_PASS			equ 19				; byte: not 0 = TOS handles the interrupt
 V_OLD			equ 20				; long: TOS's ACIA vector
-V_SIZE			equ 24
+V_MOUSE			equ 24				; bytes: X and Y counts, buttons, 0
+V_MOVED			equ 28				; byte: not 0 = V_MOUSE to send
+V_SIZE			equ 30
 
 PASS_VBLS		equ 50				; TOS keeps the keyboard this long
 
 C64INPUT_CMD		equ $6401			; must match rp/src/c64/c64input.h
+C64INPUT_MOUSE_CMD	equ $6402			; must match rp/src/c64/c64input.h
 ACIA_VECTOR		equ $118
 IKBD_CTRL		equ $fffffc00
 IKBD_DATA		equ $fffffc02
@@ -380,7 +383,7 @@ userfw:
 	; send is retried there too.
 	move.w	MENU_QUIT_ADDR, d0
 	cmp.w	ST_QUIT(a4), d0
-	bne.s	.leave
+	bne	.leave
 	lea	ST_IRQ_VARS(a4), a3
 	tst.b	V_PASS(a3)
 	beq.s	.own_keys
@@ -391,14 +394,25 @@ userfw:
 	sf	V_PASS(a3)		; the keyboard is ours from here on
 .own_keys:
 	tst.b	V_CHANGED(a3)
-	beq	.frame
+	beq.s	.mouse
 	clr.b	V_CHANGED(a3)
 	movem.l	V_KEYS(a3), d3-d6
 	send_sync C64INPUT_CMD,16
+	lea	ST_IRQ_VARS(a4), a3
+	tst.w	d0
+	beq.s	.mouse
+	st	V_CHANGED(a3)
+.mouse:
+	; The mouse likewise: counters, so a repeated command does no harm.
+	tst.b	V_MOVED(a3)
+	beq	.frame
+	clr.b	V_MOVED(a3)
+	move.l	V_MOUSE(a3), d3
+	send_sync C64INPUT_MOUSE_CMD,4
 	tst.w	d0
 	beq	.frame
 	lea	ST_IRQ_VARS(a4), a3
-	st	V_CHANGED(a3)
+	st	V_MOVED(a3)
 	bra	.frame
 
 .leave:
@@ -617,8 +631,8 @@ wait_vbl:
 ; irq_vars travels with it. Keys set or clear their bit in V_KEYS; joystick
 ; packets ($FE joystick 0, $FF joystick 1) go to key bytes 14 and 15 (layout
 ; in rp/src/c64/c64input.h); the mouse buttons in a mouse packet's header,
-; where the joystick port's fire button arrives, go to scancode bit 0;
-; other packet bytes are skipped. MIDI bytes are
+; where the joystick port's fire button arrives, go to scancode bit 0 and to
+; V_MOUSE, which counts the mouse's steps; other packet bytes are skipped. MIDI bytes are
 ; dropped. TOS runs the MFP in software end-of-interrupt mode, so the
 ; ACIA's in-service bit keeps the handler from being entered again; at
 ; IPL 5 Timer B, which opens the bottom border, can still interrupt it.
@@ -648,6 +662,8 @@ irq_start:
 	move.b	V_TARGET(a0), d1
 	beq.s	.next			; a byte of a skipped packet
 	clr.b	V_TARGET(a0)
+	tst.b	d1
+	bmi.s	.steps
 	cmp.b	#15, d1
 	beq.s	.joy1
 	move.b	d0, d2			; joystick 0: directions to bits 3-6
@@ -663,6 +679,16 @@ irq_start:
 .joy1:
 	move.b	d0, V_KEYS+15(a0)
 	bra.s	.changed
+.steps:					; a mouse packet's X ($80), then Y ($81)
+	st	V_MOVED(a0)
+	btst	#0, d1
+	bne.s	.steps_y
+	add.b	d0, V_MOUSE(a0)
+	move.b	#$81, V_TARGET(a0)
+	bra	.next
+.steps_y:
+	add.b	d0, V_MOUSE+1(a0)
+	bra	.next
 .fresh:
 	cmp.b	#$f6, d0
 	bhs.s	.header
@@ -678,7 +704,7 @@ irq_start:
 	bclr	d1, V_KEYS(a0,d2.w)
 .changed:
 	st	V_CHANGED(a0)
-	bra.s	.next
+	bra	.next
 .header:
 	move.b	d0, d1			; the header itself
 	sub.b	#$f6, d0
@@ -690,8 +716,15 @@ irq_start:
 	; A relative mouse packet: its header's bits 0-1 are the mouse
 	; buttons, and in TOS's mouse mode the joystick port's fire button
 	; comes as one of them. Either one goes to scancode bit 0 (no key
-	; has scancode 0).
+	; has scancode 0). The steps follow.
+	move.b	#$80, V_TARGET(a0)
 	and.b	#$03, d1
+	cmp.b	V_MOUSE+2(a0), d1
+	beq.s	.same_buttons
+	move.b	d1, V_MOUSE+2(a0)
+	st	V_MOVED(a0)
+.same_buttons:
+	tst.b	d1
 	sne	d1
 	and.b	#$01, d1
 	move.b	V_KEYS(a0), d2

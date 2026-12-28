@@ -17,6 +17,8 @@
  *     -o prefix     picture names: prefix-<frame>.ppm (default c64test)
  *     -j a-b:keys   joystick 2 from frame a to b: any of u d l r f
  *                   (repeatable), e.g. -j 200-210:f presses fire
+ *     -m a-b:dx,dy  from frame a on a mouse (1351) in port 2, which moves by
+ *                   dx, dy a frame until b (repeatable), right and down positive
  *     -k a-b:col,row   hold a key in the keyboard matrix from frame a to b
  *     -t a-b        print the events of those frames: every VIC write,
  *                   the CIA2 interrupt and timer controls, and NMIs
@@ -146,6 +148,9 @@ extern "C" void emu_KeyboardOnDown(int m, int k) {
 
 volatile uint8_t c64input_keyMatrix[8];
 volatile uint16_t c64input_pad;
+volatile bool c64input_mouseOn;
+volatile uint8_t c64input_mouse[2];
+volatile uint8_t c64input_pot[2] = {0xFF, 0xFF};
 
 extern "C" void c64host_setCore1Where(uint8_t where) { (void)where; }
 extern "C" void c64host_loadDone(void) {}
@@ -162,11 +167,11 @@ extern "C" int c64drive_load(const uint8_t *name, int nameLen, int sa,
   (void)status;
   return 5;  // DEVICE NOT PRESENT
 }
-// As c64sid.c reads: no paddles, a random oscillator 3, no envelope.
+// As c64sid.c reads: the mouse, a random oscillator 3, no envelope.
 extern "C" uint8_t c64sid_read(uint8_t reg) {
   static uint32_t noise = 0x7FFFF8;
   reg &= 0x1F;
-  if (reg == 0x19 || reg == 0x1A) return 0xFF;
+  if (reg == 0x19 || reg == 0x1A) return c64input_pot[reg - 0x19];
   if (reg != 0x1B) return 0;
   noise = ((noise << 1) | (((noise >> 22) ^ (noise >> 17)) & 1u)) & 0x7FFFFFu;
   return (uint8_t)(noise >> 15);
@@ -237,8 +242,8 @@ int main(int argc, char **argv) {
   const char *crt = NULL;
   unsigned long shots[64];
   int shotCount = 0;
-  Range joys[64], keys[64];
-  int joyCount = 0, keyCount = 0;
+  Range joys[64], keys[64], moves[64];
+  int joyCount = 0, keyCount = 0, moveCount = 0;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (!strcmp(a, "-n") && i + 1 < argc) {
@@ -265,6 +270,12 @@ int main(int argc, char **argv) {
         if (*k == 'f') r.pad |= MASK_JOY2_BTN;
       }
       joys[joyCount++] = r;
+    } else if (!strcmp(a, "-m") && i + 1 < argc && moveCount < 64) {
+      Range r = {};
+      const char *s = argv[++i];
+      if (!parseRange(s, &r) || !strchr(s, ':')) continue;
+      sscanf(strchr(s, ':') + 1, "%d,%d", &r.col, &r.row);
+      moves[moveCount++] = r;
     } else if (!strcmp(a, "-k") && i + 1 < argc && keyCount < 64) {
       Range r = {};
       const char *s = argv[++i];
@@ -297,6 +308,13 @@ int main(int argc, char **argv) {
       }
     }
     c64input_pad = pad;
+    for (int m = 0; m < moveCount; m++) {
+      if (frameNumber >= moves[m].from) c64input_mouseOn = true;
+      if (frameNumber >= moves[m].from && frameNumber <= moves[m].to) {
+        c64input_mouse[0] = (uint8_t)(c64input_mouse[0] + moves[m].col);
+        c64input_mouse[1] = (uint8_t)(c64input_mouse[1] + moves[m].row);
+      }
+    }
     for (int c = 0; c < 8; c++) c64input_keyMatrix[c] = 0;
     for (int k = 0; k < keyCount; k++) {
       if (frameNumber >= keys[k].from && frameNumber <= keys[k].to) {

@@ -15,11 +15,11 @@
  *   Clr/Home    CLR/HOME
  *   Backspace, Delete   INST/DEL
  *   Insert      the pound sign
- *   F9          moves the ST's joystick from the C64's port 2 to port 1
- *               and back
+ *   F9          the ST's joystick in the C64's port 2, in port 1, the ST's
+ *               mouse as a Commodore 1351 in port 2, and round again
  *   Shift+F9    saves the game's state, Ctrl+F9 loads it (c64menu)
  *
- * The mouse port (IKBD joystick 0) is not mapped: a mouse at rest can hold
+ * The mouse port as a joystick (IKBD joystick 0) is not mapped: a mouse at rest can hold
  * its lines in any state, which the IKBD reports as directions held, and
  * the C64's port 1 shares its lines with the keyboard rows, so the keyboard
  * stopped working.
@@ -41,8 +41,13 @@
 volatile uint8_t c64input_keyMatrix[8];
 volatile uint16_t c64input_pad;
 volatile bool c64input_restorePressed;
+volatile bool c64input_mouseOn;
+volatile uint8_t c64input_mouse[2];
+volatile uint8_t c64input_pot[2] = {0xFF, 0xFF};
 
-static bool swapPorts = false;
+static enum { JOYSTICK_PORT2, JOYSTICK_PORT1, MOUSE_PORT2 } device;
+static uint8_t joystick;      // the IKBD's joystick byte, fire included
+static uint8_t mouseButtons;  // bit 0 right, bit 1 left
 static bool f9WasDown = false;
 static bool overlayKeyWasDown = false;
 static uint8_t previousKeys[16];
@@ -244,6 +249,20 @@ void c64input_setMenuMode(bool on) {
   }
 }
 
+static void updatePad(void) {
+  if (menuMode) return;
+  uint16_t pad;
+  if (device == MOUSE_PORT2) {  // a 1351: left is fire, right is up
+    pad = 0;
+    if (mouseButtons & 0x02u) pad |= MASK_JOY2_BTN;
+    if (mouseButtons & 0x01u) pad |= MASK_JOY2_UP;
+  } else {
+    pad = joyBits(joystick);
+    if (device == JOYSTICK_PORT1) pad = (uint16_t)(pad << 8);
+  }
+  c64input_pad = pad;
+}
+
 static void applyState(const uint8_t *keys) {
   queueKeyPresses(keys);
   if (menuMode) return;  // the menu has the keys; the C64 sees none
@@ -267,7 +286,8 @@ static void applyState(const uint8_t *keys) {
     } else if (keyDown(keys, ST_CONTROL)) {
       c64input_loadRequested = true;
     } else {
-      swapPorts = !swapPorts;
+      device = device == MOUSE_PORT2 ? JOYSTICK_PORT2 : device + 1;
+      c64input_mouseOn = device == MOUSE_PORT2;
     }
   }
   f9WasDown = f9Down;
@@ -286,16 +306,23 @@ static void applyState(const uint8_t *keys) {
   if (helpDown && !helpWasDown) c64input_restorePressed = true;
   helpWasDown = helpDown;
 
-  // ST joystick port -> C64 port 2, or port 1 if swapped. Its fire button
-  // comes as a mouse button (scancode bit 0, see c64input.h).
-  uint8_t joyByte = keys[15];
-  if (keys[0] & 0x01u) joyByte |= 0x80u;
-  uint16_t joyPort = joyBits(joyByte);
-  c64input_pad = swapPorts ? (uint16_t)(joyPort << 8) : joyPort;
+  // The joystick port's fire button comes as a mouse button (scancode bit 0,
+  // see c64input.h).
+  joystick = keys[15];
+  if (keys[0] & 0x01u) joystick |= 0x80u;
+  updatePad();
 }
 
-static void __not_in_flash_func(commandCb)(TransmissionProtocol *protocol,
-                                           uint16_t *payloadPtr) {
+static void commandCb(TransmissionProtocol *protocol, uint16_t *payloadPtr) {
+  if (protocol->command_id == C64INPUT_MOUSE_CMD) {
+    if (protocol->payload_size < 4 + 4) return;
+    uint32_t value = TPROTO_GET_PAYLOAD_PARAM32(payloadPtr);
+    c64input_mouse[0] = (uint8_t)(value >> 24);
+    c64input_mouse[1] = (uint8_t)(value >> 16);
+    mouseButtons = (uint8_t)(value >> 8);
+    updatePad();
+    return;
+  }
   if (protocol->command_id != C64INPUT_CMD) return;
   if (protocol->payload_size < 4 + 16) return;
   uint8_t keys[16];

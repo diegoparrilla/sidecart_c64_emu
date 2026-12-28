@@ -32,6 +32,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "c64input.h"
 #include "chandler.h"
 #include "constants.h"
 
@@ -127,9 +128,9 @@ void __not_in_flash_func(c64sid_write)(uint8_t reg, uint8_t value) {
 
 uint8_t __not_in_flash_func(c64sid_read)(uint8_t reg) {
   switch (reg & 0x1F) {
-    case 0x19:  // paddles: none connected
+    case 0x19:  // paddles: the mouse, or none connected
     case 0x1A:
-      return 0xFF;
+      return c64input_pot[(reg & 0x1F) - 0x19];
     case 0x1B: {  // oscillator 3: games use it as a random number source
       uint32_t bit = ((noiseState >> 22) ^ (noiseState >> 17)) & 1u;
       noiseState = ((noiseState << 1) | bit) & 0x7FFFFFu;

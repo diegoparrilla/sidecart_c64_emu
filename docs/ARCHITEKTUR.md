@@ -113,7 +113,7 @@ Umgesetzt (Phase 5, c6bddab):
 ### 3.3 Eingabe
 
 Umgesetzt (Phase 3):
-- Der ST übernimmt den ACIA-IRQ ($118) mit einem Handler, der als Kopie im RAM-Block läuft und ein Bit pro Scancode führt. Der IKBD bleibt im TOS-Mausmodus: Mauspakete werden übersprungen, der Joystickport kommt als Joystick 1 (`$FF`).
+- Der ST übernimmt den ACIA-IRQ ($118) mit einem Handler, der als Kopie im RAM-Block läuft und ein Bit pro Scancode führt. Der IKBD bleibt im TOS-Mausmodus: Mauspakete liefern nur die Mausbewegung und die Tasten, der Joystickport kommt als Joystick 1 (`$FF`).
   - Verworfen: Joystick-Event-Mode (`$12`, `$14`). Dort kam der Joystickport wie der Mausport an.
   - Verworfen: den Mausport als C64-Port 1 nutzen. Eine ruhende Maus meldet beliebige Richtungen als gehalten. Port 1 teilt sich die Leitungen mit den Tastaturzeilen, und die Tastatur fiel aus.
 - Bei jeder Änderung schickt der ST den ganzen Zustand, 16 B, als ein Kommando (`C64INPUT_CMD` $6401, `send_sync` d3–d6). Ein wiederholtes Kommando schadet nicht.
@@ -122,7 +122,10 @@ Umgesetzt (Phase 3):
   - Buchstaben nach deutscher Beschriftung, sonst nach Position.
   - Esc/Undo = RUN/STOP, Help = RESTORE (NMI), Tab/Ctrl = CTRL, Alternate = C=.
   - Cursor hoch/links sowie F2/F4/F6/F8 mit SHIFT.
-  - F9 legt den Joystick von C64-Port 2 auf Port 1 und zurück. F10 beendet die Anzeige.
+  - F9 schaltet reihum: Joystick in C64-Port 2, Joystick in Port 1, Maus. F10 beendet die Anzeige.
+- Maus als Commodore 1351 in Port 2: Der ACIA-Handler zählt die Schritte aus den Mauspaketen (8 Bit je Achse) und merkt sich die Tasten. Bei einer Änderung schickt der ST beides als `C64INPUT_MOUSE_CMD` ($6402, 4 B). Zähler statt Schritte, damit ein wiederholtes Kommando nicht doppelt zählt.
+  - core1 zieht die Position der 1351 einmal pro C64-Bild nach (`stepMouse`), je um den halben Rest und höchstens 31 Schritte, weil Programme modulo 64 lesen. `$D419`/`$D41A` liefern sie, ohne Maus `$FF`.
+  - Lemmings sucht die Maus nur im Titelmenü. Umschalten im Level wirkt erst nach der Rückkehr dorthin.
 - M3 bestätigt am 2026-11-17: Tastatur, `PEEK(56320)` = 126/125/123/119/111. Noch nicht geprüft: RESTORE, F9, Mehrfachtasten im Spiel.
 
 ### 3.4 D64: virtuelles Laufwerk 8
@@ -337,7 +340,7 @@ Phase 1 entscheidet über Go oder No-Go. Ab Phase 2 endet jede Phase mit einem s
     - Texte: Schreibzugriffe auf `$DE02` landeten auch im RAM unter dem I/O-Bereich. Lemmings legt dort (`$D060`–`$E05F`) gepackte Daten ab, ein Byte wurde zerstört und der Entpacker kam aus dem Tritt.
     - Striche in der Landschaft: Sie besteht aus Sprites, deren Zeiger ein Raster-IRQ am Zeilenende umschaltet. Der VIC hält den 6510 jetzt ab Zyklus 55 (Sprite 0) bzw. 57 (Sprite 1) an, und eine Bad Line lässt ihm 20 statt 23 Takte.
     - Sonderfall Bad Line mit Sprite 0 und 3–7: Die letzten Takte der Zeile davor werden bis nach dem Lesen der Sprite-Zeiger zurückgehalten. Zwei davon gleichen aus, dass pico64 einen Interrupt zwei Takte früher annimmt als ein 6510.
-    - RAM danach: rund 180 Bytes frei neben 18,5 KB Heap. Turbo auf dem Gerät: BASIC 73,7 fps, Goonies 71 fps.
+    - RAM danach: rund 180 Bytes frei neben 18,5 KB Heap (712, seit `c64input.c` ganz im Flash liegt). Turbo auf dem Gerät: BASIC 73,7 fps, Goonies 71 fps.
   - Beim Einstecken hält core0 core1 im Reset (er führt den Kern aus dem Flash aus), schreibt das ROM und startet core1 neu. Als Puffer dient das C64-RAM.
   - Gleiche Datei (Name, Größe, Datum) wird nicht neu geschrieben. Der Deskriptor wird zuletzt geschrieben.
   - Der C64 liest das ROM direkt aus dem Flash (XIP). Geschwindigkeit noch messen.

@@ -5,7 +5,7 @@
  * as CIA1 reads them, and the KERNAL LOAD/SAVE traps. MCUME's keyboard
  * knows one key plus modifiers at a time; this one reads the whole matrix
  * (c64input), so games can see several keys at once.
- * oneRasterLine, c64_Init and c64_Step are taken over from MCUME's c64.cpp
+ * oneRasterLine and c64_Init are taken over from MCUME's c64.cpp
  * (Copyright Frank Boesing, Jean-Marc Harvengt), unchanged.
  * License: GPL v3
  */
@@ -60,7 +60,27 @@ void c64_Init(void) {
   cpu_reset();
 }
 
-void c64_Step(void) { oneRasterLine(); }
+// Once a frame: move the 1351's position after the ST's counters. A program
+// reads it once a frame, modulo 64, so a step must stay below 32; half the
+// way at a time also smooths the ST's coarser rhythm.
+static void stepMouse(void) {
+  static uint8_t position[2];
+  for (int axis = 0; axis < 2; axis++) {
+    int rest = (int8_t)(c64input_mouse[axis] - position[axis]);
+    int step = rest / 2;
+    if (step == 0) step = rest;
+    if (step > 31) step = 31;
+    if (step < -31) step = -31;
+    position[axis] = (uint8_t)(position[axis] + step);
+    int count = axis == 0 ? position[0] : -position[1];  // the 1351 counts up
+    c64input_pot[axis] = c64input_mouseOn ? (uint8_t)((count & 63) << 1) : 0xFF;
+  }
+}
+
+void c64_Step(void) {
+  if (cpu.vic.rasterLine == 0) stepMouse();
+  oneRasterLine();
+}
 
 // Joystick bits pulled low on a CIA1 port: up, down, left, right, fire are
 // bits 0..4, MASK_JOY2_* (or MASK_JOY1_* >> 8) in emuapi.h's order.

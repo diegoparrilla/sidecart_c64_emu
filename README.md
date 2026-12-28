@@ -139,7 +139,7 @@ keyboard. The C64 keys the ST lacks:
 | Backspace, Delete | INST/DEL |
 | Insert | £ |
 | F1 to F8 | F1 to F8 (the C64 types F2, F4, F6, F8 as Shift + F1, F3, F5, F7) |
-| F9 | moves the joystick between port 2 and port 1 |
+| F9 | joystick in port 2, joystick in port 1, mouse, and round again |
 | Shift+F9 | saves the game's state |
 | Ctrl+F9 | loads the game's saved state |
 | F10 | the disk menu |
@@ -147,8 +147,17 @@ keyboard. The C64 keys the ST lacks:
 ### Joystick
 
 The ST's joystick is the C64's **port 2**, which most games use. **F9**
-moves it to port 1 and back, for games that want port 1. A mouse click
+moves it to port 1, for games that want port 1. A mouse click
 also counts as fire.
+
+### Mouse
+
+**F9** pressed twice from the start turns the ST's mouse into a Commodore
+1351 mouse in port 2, for games that support one, such as Lemmings. The
+left button is fire, the right button the 1351's right one; the joystick is
+off meanwhile. Another F9 goes back to the joystick in port 2. Lemmings
+looks for a mouse in its title menu only, so press F9 there, before
+starting a level.
 
 ### Saving a game's position
 
