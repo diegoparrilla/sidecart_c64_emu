@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.3.2 (2026-12-28) - testing
+
+Scrolling in Super Mario Bros. 64.
 
 - Games that scroll by delaying the VIC-II's bad line (VSP), such as Super
   Mario Bros. 64, scroll properly; before, the picture jumped back every
