@@ -364,10 +364,43 @@ mcume_replace(
     "// Characters VC counts in a line whose bad line started late (VSP).\n"
     "// The cycle of the raster line the current instruction ends before.\nstatic inline int instructionEnd(void) {\n  extern int cpu_clockCarry;\n  return cpu.lineCyclesAbs - cpu_clockCarry + cpu.vic.spriteCycles3_7 + cpu.ticks;\n}\n\nstatic int rasterLineRead(void) {\n  int r = cpu.vic.rasterLine;\n  if (instructionEnd() > CYCLESPERRASTERLINE) r = (r >= LINECNT) ? 0 : r + 1;\n  return r;\n}\n\n// Characters VC counts in a line whose bad line started late (VSP).\n")
 
+# The VIC takes the bus for sprite 0 from cycle 55 on (sprite 1: 57), before it
+# reads the sprite pointers; an INC begun in cycle 52 stalls there and
+# writes only in the next line. The 6510 gets the line's last cycles after the
+# sprites then, not before: Lemmings moves the pointers of its landscape made
+# of sprites there, and the first of each group changed a line early.
+mcume_replace(
+    "    } else { \\\n      cpu_clock(1); \\\n    } \\\n  };\n\n#define SPRITEORFIXEDCOLOR"
+    "    } else { \\\n      columnClock(x); \\\n    } \\\n  };\n\n// The sprites being shown, the columns of the display the 6510 runs in, and\n// the cycles kept for it until the sprites are read.\nstatic uint8_t spriteActive;\nstatic int cpuColumns = 40;\nstatic int heldCycles;\nstatic int keptCycles; // likewise, over the end of the line\n\n// One function, as BADLINE stands in every display mode and the core is in RAM.\nstatic void __attribute__((noinline)) columnClock(int x) {\n  if (x < cpuColumns) cpu_clock(1);\n  else heldCycles++;\n}\n\n#define SPRITEORFIXEDCOLOR")
+mcume_replace(
+    "  mode = (cpu.vic.ECM << 2) | (cpu.vic.BMM << 1) | cpu.vic.MCM;\n\n  if ( !cpu.vic.idle)  {\n"
+    "  mode = (cpu.vic.ECM << 2) | (cpu.vic.BMM << 1) | cpu.vic.MCM;\n  cpuColumns = (spriteActive & 1) ? 35 : (spriteActive & 2) ? 37 : 40;\n\n  if ( !cpu.vic.idle)  {\n")
+mcume_replace(
+    "//Rechter Rand nach CSEL, im Textbereich\ncpu_clock(2);\n"
+    "//Rechter Rand nach CSEL, im Textbereich\nif (cpuColumns < 40) heldCycles += 2;\nelse {\n  cpu_clock(2 + heldCycles);\n  heldCycles = 0;\n}\n")
+mcume_replace(
+    "int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2;"
+    "int t = MAXCYCLESSPRITES0_2 - cpu.vic.spriteCycles0_2 + heldCycles;\n    heldCycles = 0;\n    if (cpu.vic.denLatch && (spriteActive & 1) && cpu.vic.spriteCycles3_7 >= 10 && r >= 0x2f && r < 0xf7 && ((r + 1) & 7) == cpu.vic.YSCROLL) {\n      keptCycles = 4;\n      t -= 2;\n    }")
+
+# In a bad line the VIC asks for the bus in cycle 12, three cycles before it
+# reads: the 6510 runs in cycles 1-11 and 55-63, 20 of them, not 23.
+mcume_replace(
+    "   //HBlank:\n   cpu_clock(10);\n"
+    "   //HBlank:\n   if (cpu.vic.badline) {\n     if (keptCycles) keptCycles += 3;\n     cpu_clock(keptCycles ? 3 : 6);\n     cia_clockt(3);\n     heldCycles = 2 + keptCycles;\n   } else {\n     cpu_clock(6);\n     cpu_clock(4 + keptCycles);\n   }\n   keptCycles = 0;\n")
+
+# With sprite 0 and sprites 3-7 on, a bad line leaves the 6510 one cycle, so an
+# instruction begun in the last two cycles of the line before writes only in the
+# line after the bad one. pico64 writes when it begins: keep those cycles, and
+# the bad line's own, until the bad line has read its sprite pointers. Two more,
+# because pico64 takes an interrupt two cycles earlier than a 6510.
+mcume_replace(
+    "#if PAL\n   cpu_clock(2);\n#else"
+    "#if PAL\n   if (!keptCycles) cpu_clock(2);\n#else")
+
 # Sprites run their 21 (or 42) lines from the line their Y started them.
 mcume_replace(
     "  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n"
-    "  // The line each sprite started on, for sprites being shown.\n  static uint16_t spriteStart[8];\n  static uint8_t spriteActive;\n  spriteActive &= cpu.vic.R[0x15];\n  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n")
+    "  // The line each sprite started on, for sprites being shown.\n  static uint16_t spriteStart[8];\n  spriteActive &= cpu.vic.R[0x15];\n  uint32_t spriteYCheck = cpu.vic.R[0x15]; //Sprite enabled Register\n")
 mcume_replace(
     "        short y = cpu.vic.R[i * 2 + 1];\n\n        if ( (r >= y ) && //y-Position > Sprite-y ?\n             (((r < y + 21) && (~R17 & b )) || // ohne y-expansion\n              ((r < y + 2 * 21 ) && (R17 & b ))) ) //mit y-expansion\n        {\n"
     "        short y = cpu.vic.R[i * 2 + 1];\n        int spriteRow = -1;\n        if (spriteActive & b) {\n          int since = r - spriteStart[i];\n          if (since < 0) since += LINECNT;\n          if (since < ((R17 & b) ? 2 * 21 : 21)) spriteRow = since;\n          else spriteActive &= ~b;\n        }\n        if (spriteRow < 0 && (r & 0xff) == y) {\n          spriteActive |= b;\n          spriteStart[i] = r;\n          spriteRow = 0;\n        }\n\n        if (spriteRow >= 0)\n        {\n")
@@ -408,10 +441,11 @@ mcume_replace(
     "{ return cpu.cartrigeHI[address & 0x1fff]; }"
     "{ return c64cart_romh[address & 0x1fff]; }")
 
-# I/O 1 and I/O 2: reads and writes as before, and c64cart sees them.
+# I/O 1 and I/O 2: c64cart sees reads and writes. A write does not reach the RAM
+# underneath, as on a C64: Lemmings keeps packed data there while it switches banks.
 mcume_replace(
     "void w_cia2( uint32_t address, uint8_t value )\t{ cia2_write(address, value); }\n"
-    "void w_cia2( uint32_t address, uint8_t value )\t{ cia2_write(address, value); }\nuint8_t r_io1(uint32_t address)\t{ c64cart_io1Read(address); return cpu.RAM[address]; }\nvoid w_io1( uint32_t address, uint8_t value )\t{ cpu.RAM[address] = value; c64cart_io1Write(address, value); }\nvoid w_io2( uint32_t address, uint8_t value )\t{ if (c64cart_io2Ram) { c64cart_io2Ram[address & 0xFF] = value; return; } cpu.RAM[address] = value; c64cart_io2Write(address, value); }\nuint8_t r_io2(uint32_t address)\t{ return c64cart_io2Ram ? c64cart_io2Ram[address & 0xFF] : cpu.RAM[address]; }\n")
+    "void w_cia2( uint32_t address, uint8_t value )\t{ cia2_write(address, value); }\nuint8_t r_io1(uint32_t address)\t{ c64cart_io1Read(address); return cpu.RAM[address]; }\nvoid w_io1( uint32_t address, uint8_t value )\t{ c64cart_io1Write(address, value); }\nvoid w_io2( uint32_t address, uint8_t value )\t{ if (c64cart_io2Ram) { c64cart_io2Ram[address & 0xFF] = value; return; } c64cart_io2Write(address, value); }\nuint8_t r_io2(uint32_t address)\t{ return c64cart_io2Ram ? c64cart_io2Ram[address & 0xFF] : cpu.RAM[address]; }\n")
 mcume_replace(
     "r_cia1, r_cia2, r_ram,  r_ram,"
     "r_cia1, r_cia2, r_io1,  r_io2,")

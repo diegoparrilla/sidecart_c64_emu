@@ -162,9 +162,14 @@ extern "C" int c64drive_load(const uint8_t *name, int nameLen, int sa,
   (void)status;
   return 5;  // DEVICE NOT PRESENT
 }
+// As c64sid.c reads: no paddles, a random oscillator 3, no envelope.
 extern "C" uint8_t c64sid_read(uint8_t reg) {
-  (void)reg;
-  return 0;
+  static uint32_t noise = 0x7FFFF8;
+  reg &= 0x1F;
+  if (reg == 0x19 || reg == 0x1A) return 0xFF;
+  if (reg != 0x1B) return 0;
+  noise = ((noise << 1) | (((noise >> 22) ^ (noise >> 17)) & 1u)) & 0x7FFFFFu;
+  return (uint8_t)(noise >> 15);
 }
 extern "C" void c64sid_write(uint8_t reg, uint8_t value) {
   (void)reg;

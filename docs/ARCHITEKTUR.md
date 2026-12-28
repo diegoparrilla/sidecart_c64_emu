@@ -333,11 +333,11 @@ Phase 1 entscheidet über Go oder No-Go. Ab Phase 2 endet jede Phase mit einem s
   - Der ROM-Inhalt liegt in 8-KB-Plätzen. Eine Tabelle im Deskriptor ordnet jede Hälfte (64 Bänke × ROML/ROMH) einem Platz zu. Platz 0 bleibt gelöscht und dient allen leeren Hälften, leere Chips kosten also keinen Platz.
   - Der Deskriptor merkt sich die Startadresse. Ein Build anderer Größe schreibt das Modul neu.
   - Lemmings (EasyFlash, 768 KB Inhalt in 49 Bänken) passt; auf dem Host Byte für Byte gegen die CRT geprüft.
-  - Lemmings startet und lädt, aber Texte und Grafiken sind teilweise verstümmelt (offen, Stand 2026-11-22):
-    - Levelbeschreibung: Der Bildschirm `$4000` ist identisch mit VICE, der Zeichensatz `$6000` weicht ab `$62AA` bis `$64FF` ab (458 Bytes).
-    - Ursache dort: Der Entpacker bei `$CC40` (Kopierphase ab `$CC6F`, Entpacken ab `$CC8D`) arbeitet auf einem gepackten Block, dessen letzte 17 Bytes (`$CB20`–`$CB30`) bei uns nie geschrieben wurden. In VICE stehen dort Daten.
-    - Vorher läuft unser Lemmings anders als in VICE: Bei der Levelbeschreibung ist die Zeropage in VICE fast leer, bei uns stehen Tabellen in `$10`–`$5B` und Startphasen-Zeiger in `$FB`–`$FF`. Der Lader im EasyFlash-RAM sichert `$FB`–`$FF` nach `$DF4C` und stellt sie bei `$8543` wieder her.
-    - Nächster Schritt: pico64 auf dem Host laufen lassen und eine Befehlsspur mit der CPU-Historie von VICE vergleichen.
+  - Lemmings war verstümmelt (gelöst 2026-12-28):
+    - Texte: Schreibzugriffe auf `$DE02` landeten auch im RAM unter dem I/O-Bereich. Lemmings legt dort (`$D060`–`$E05F`) gepackte Daten ab, ein Byte wurde zerstört und der Entpacker kam aus dem Tritt.
+    - Striche in der Landschaft: Sie besteht aus Sprites, deren Zeiger ein Raster-IRQ am Zeilenende umschaltet. Der VIC hält den 6510 jetzt ab Zyklus 55 (Sprite 0) bzw. 57 (Sprite 1) an, und eine Bad Line lässt ihm 20 statt 23 Takte.
+    - Sonderfall Bad Line mit Sprite 0 und 3–7: Die letzten Takte der Zeile davor werden bis nach dem Lesen der Sprite-Zeiger zurückgehalten. Zwei davon gleichen aus, dass pico64 einen Interrupt zwei Takte früher annimmt als ein 6510.
+    - RAM danach: rund 180 Bytes frei neben 18,5 KB Heap. Turbo auf dem Gerät: BASIC 73,7 fps, Goonies 71 fps.
   - Beim Einstecken hält core0 core1 im Reset (er führt den Kern aus dem Flash aus), schreibt das ROM und startet core1 neu. Als Puffer dient das C64-RAM.
   - Gleiche Datei (Name, Größe, Datum) wird nicht neu geschrieben. Der Deskriptor wird zuletzt geschrieben.
   - Der C64 liest das ROM direkt aus dem Flash (XIP). Geschwindigkeit noch messen.

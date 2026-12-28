@@ -5,6 +5,11 @@
 - Pitfall II shows its colours, figures and title text properly: an
   indexed store to a CIA's interrupt register now reads it first, as the
   6510 does, and so acknowledges a pending interrupt.
+- Lemmings shows its texts and its landscape properly. A write to a
+  cartridge register no longer changes the C64's RAM underneath, and the
+  6510 stops for sprite 0 and for bad lines on the cycle the VIC-II takes
+  the bus, so sprite pointers changed at the end of a line take effect in
+  the right one. Turbo mode is a few frames per second slower for it.
 
 ## v1.3.2 (2026-12-28) - testing
 
