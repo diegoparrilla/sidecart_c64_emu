@@ -114,9 +114,18 @@ extern "C" uint8_t __not_in_flash_func(__wrap__Z9cia2_readm)(uint32_t address) {
   return __real__Z9cia2_readm(address);
 }
 
+// An indexed store (5 cycles or more; a plain one takes 4) reads its address
+// before it writes, and reading the interrupt register acknowledges the
+// interrupt. Pitfall II clears the CIA with STA $DC00,X and relies on it:
+// without the read its raster handler, which never looks at the CIA, was
+// called again without end.
+#define C64CIA_READS_FIRST(address) \
+  (((address) & 0x0F) == 0x0D && cpu.ticks >= 5)
+
 extern "C" void __not_in_flash_func(__wrap__Z10cia1_writemh)(uint32_t address,
                                                              uint8_t value) {
   flush1();
+  if (C64CIA_READS_FIRST(address)) __real__Z9cia1_readm(address);
   __real__Z10cia1_writemh(address, value);
   lazy1.due = dueOf(cpu.cia1.R);
 }
@@ -127,6 +136,7 @@ extern "C" void __not_in_flash_func(__wrap__Z10cia2_writemh)(uint32_t address,
 #if defined(C64_EVENT_TRACE)
   if ((address & 0x0F) >= 0x0D) c64trace_event(2, 0xDD00 | (address & 0x0F), value);
 #endif
+  if (C64CIA_READS_FIRST(address)) __real__Z9cia2_readm(address);
   __real__Z10cia2_writemh(address, value);
   lazy2.due = dueOf(cpu.cia2.R);
 }

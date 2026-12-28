@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Pitfall II shows its colours, figures and title text properly: an
+  indexed store to a CIA's interrupt register now reads it first, as the
+  6510 does, and so acknowledges a pending interrupt.
+
 ## v1.3.2 (2026-12-28) - testing
 
 Scrolling in Super Mario Bros. 64.
